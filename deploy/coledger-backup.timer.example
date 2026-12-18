@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily CoLedger MySQL backup
+
+[Timer]
+OnCalendar=*-*-* 03:20:00
+Persistent=true
+RandomizedDelaySec=15m
+Unit=coledger-backup.service
+
+[Install]
+WantedBy=timers.target

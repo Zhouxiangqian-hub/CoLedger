@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f5f7fa" />
+  <meta name="description" content="合账 CoLedger · 一家人共用一本账：权限分得清、资产看得全、目标管得住、AI 帮得上。" />
+  <title>合账 CoLedger · 家庭财务管理</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+  <link rel="stylesheet" href="/static/css/harbor.css" />
+  <link rel="icon" href="/static/mark.svg" />
+</head>
+<body>
+  <div id="loadingScreen" class="boot-screen">
+    <img src="/static/mark.svg" width="54" height="54" alt="" />
+    <div class="boot-name">合账 <em>CoLedger</em></div>
+    <div class="boot-bar"><i></i></div>
+  </div>
+
+  <!-- 登录 / 注册 -->
+  <section id="loginScreen" class="login-screen" hidden>
+    <div class="login-brand">
+      <div class="brand-lockup light">
+        <img src="/static/mark.svg" width="38" height="38" alt="" />
+        <span class="brand-text"><b>合账</b><em>CoLedger</em></span>
+      </div>
+      <div class="login-hero">
+        <h1>记下今天，<br/>一起计划明天。</h1>
+        <p>从日常收支，到一家人的长期目标。</p>
+      </div>
+      <img class="cover-art" src="/static/harbor.svg" alt="" />
+    </div>
+    <div class="login-panel">
+      <div class="login-card">
+        <div class="login-tabs" id="loginTabs">
+          <button class="on" data-tab="login">登录</button>
+          <button data-tab="register">创建家庭</button>
+        </div>
+        <div id="loginPane">
+          <h2>欢迎回来</h2>
+          <p class="login-sub">登录后查看你的家庭账本。</p>
+          <form id="loginForm" class="form" autocomplete="on">
+            <div class="field">
+              <label for="loginEmail">邮箱</label>
+              <input id="loginEmail" class="input" type="email" autocomplete="username" placeholder="name@example.com" required />
+            </div>
+            <div class="field">
+              <label for="loginPassword">密码</label>
+              <input id="loginPassword" class="input" type="password" autocomplete="current-password" placeholder="输入密码" required />
+            </div>
+            <div class="form-error" id="loginError" hidden></div>
+            <button class="btn primary lg block" type="submit">进入家庭账本 <span class="arrow">→</span></button>
+          </form>
+          <div class="demo-box">
+            <div class="demo-head"><span>体验示例家庭</span><em>选择身份直接进入</em></div>
+            <div class="demo-grid" id="demoUsers"><div class="skeleton" style="height:56px"></div><div class="skeleton" style="height:56px"></div></div>
+          </div>
+        </div>
+        <div id="registerPane" hidden>
+          <h2>创建你的家庭账本</h2>
+          <p class="login-sub">30 秒开始。先建家庭，再邀请成员一起记账。</p>
+          <form id="registerForm" class="form" autocomplete="off">
+            <div class="field">
+              <label for="regFamily">家庭名称</label>
+              <input id="regFamily" class="input" type="text" placeholder="例如：小家 · 家庭账本" maxlength="40" required />
+            </div>
+            <div class="two">
+              <div class="field">
+                <label for="regName">你的称呼</label>
+                <input id="regName" class="input" type="text" placeholder="你的名字" maxlength="30" required />
+              </div>
+              <div class="field">
+                <label for="regEmail">邮箱</label>
+                <input id="regEmail" class="input" type="email" placeholder="name@example.com" required />
+              </div>
+            </div>
+            <div class="field">
+              <label for="regPassword">密码</label>
+              <input id="regPassword" class="input" type="password" placeholder="至少 6 位" minlength="6" required />
+            </div>
+            <div class="form-error" id="regError" hidden></div>
+            <button class="btn primary lg block" type="submit">创建家庭账本 <span class="arrow">→</span></button>
+          </form>
+        </div>
+        <p class="login-legal">示例账本仅供体验。记录真实收支，请先创建自己的家庭。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 主应用 -->
+  <div id="shell" class="shell" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="side-brand">
+        <img src="/static/mark.svg" width="34" height="34" alt="" />
+        <span class="brand-text"><b>合账</b><em>CoLedger</em></span>
+        <button class="icon-btn side-close" id="sideClose" aria-label="关闭菜单"></button>
+      </div>
+      <div class="family-card" id="familyCard">
+        <span class="family-oval" id="familyOval">林</span>
+        <div><b id="familyName">家庭账本</b><small id="familyMeta">CNY · 隐私优先</small></div>
+      </div>
+      <nav class="side-nav" id="sideNav" aria-label="主导航">
+        <button data-view="dashboard"><span class="nav-ico" data-icon="dashboard"></span><span class="nav-txt"><b>资产全局</b><small>钱现在有多少</small></span></button>
+        <button data-view="ledger"><span class="nav-ico" data-icon="ledger"></span><span class="nav-txt"><b>记账填报</b><small>钱花去哪儿了</small></span></button>
+        <button data-view="assets"><span class="nav-ico" data-icon="assets"></span><span class="nav-txt"><b>资产与账户</b><small>钱放在哪里</small></span></button>
+        <button data-view="pivot"><span class="nav-ico" data-icon="pivot"></span><span class="nav-txt"><b>资产透视</b><small>切开与穿透</small></span></button>
+        <button data-view="plan"><span class="nav-ico" data-icon="plan"></span><span class="nav-txt"><b>理财规划</b><small>目标与配置</small></span></button>
+        <button data-view="family"><span class="nav-ico" data-icon="family"></span><span class="nav-txt"><b>家庭与权限</b><small>谁能看到什么</small></span></button>
+      </nav>
+      <div class="side-foot">
+        <div class="sync-line"><i id="syncDot"></i><span id="syncText">数据已同步</span></div>
+        <div class="privacy-row">
+          <span><span class="nav-ico" data-icon="eye"></span> 隐私模式</span>
+          <button class="switch" id="privacySwitch" role="switch" aria-checked="false" aria-label="隐私模式"></button>
+        </div>
+        <div class="side-user" id="sideUser">
+          <span class="avatar" id="sideAvatar">林</span>
+          <div><b id="sideUserName">—</b><small id="sideUserRole">—</small></div>
+          <button class="icon-btn" id="logoutBtn" aria-label="退出登录" title="退出登录"></button>
+        </div>
+      </div>
+    </aside>
+    <div class="sidebar-mask" id="sidebarMask"></div>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="top-left">
+          <button class="icon-btn menu-btn" id="menuBtn" aria-label="打开菜单"></button>
+          <div class="top-titles">
+            <h1 id="pageTitle">财务概览</h1>
+            <p id="pageSub">—</p>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn privacy-btn" id="privacyBtn" aria-label="隐私模式" title="隐私模式"></button>
+          <button class="btn primary write-only" id="quickAddBtn" aria-label="记一笔"><span class="ico" data-icon="plus"></span> 记一笔</button>
+          <button class="user-pill" id="userMenuBtn" aria-haspopup="true" aria-expanded="false">
+            <span class="avatar" id="topAvatar">—</span>
+            <span class="user-pill-txt"><b id="topUserName">—</b><small id="topUserRole">—</small></span>
+            <span class="chev" data-icon="chevron"></span>
+          </button>
+          <div class="popover user-menu" id="userMenu" hidden>
+            <div class="pop-head"><span class="avatar" id="menuAvatar">—</span><div><b id="menuName">—</b><small id="menuEmail">—</small></div></div>
+            <div class="pop-role" id="menuRoleDesc">—</div>
+            <button id="menuFamilyBtn"><span data-icon="family"></span> 家庭与权限</button>
+            <button id="menuSwitchBtn"><span data-icon="arrowRight"></span> 切换演示身份</button>
+            <button id="menuLogoutBtn" class="danger"><span data-icon="logout"></span> 退出登录</button>
+          </div>
+        </div>
+      </header>
+      <section id="privacyCover" hidden><span data-icon="eyeOff"></span><h2>财务信息已隐藏</h2><button class="btn primary" id="reveal">显示账本</button></section>
+      <main id="mainContent" class="main-content" tabindex="-1"></main>
+      <nav class="mobile-nav" id="mobileNav" aria-label="移动端导航"></nav>
+    </div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

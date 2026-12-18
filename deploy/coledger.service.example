@@ -1,0 +1,28 @@
+[Unit]
+Description=CoLedger family finance application
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=coledger
+Group=coledger
+WorkingDirectory=/opt/coledger
+EnvironmentFile=/etc/coledger/coledger.env
+Environment=APP_ENV=production
+Environment=APP_HOST=127.0.0.1
+Environment=PORT=8787
+Environment=AUTO_SEED=0
+Environment=ALLOW_REGISTRATION=0
+ExecStartPre=/opt/coledger/.venv/bin/python -m app.check_deployment
+ExecStart=/opt/coledger/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8787 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

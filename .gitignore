@@ -1,0 +1,24 @@
+# Local secrets and real data — never commit
+.env
+.env.*
+!.env.example
+!.env.development.example
+*.db
+*.sqlite3
+*.sql.gz
+backups/
+coledger-backups/
+*.pem
+*.log
+
+# Runtime / local tooling
+.venv/
+venv/
+__pycache__/
+*.pyc
+.coledger*.pid
+*.pid
+.DS_Store
+
+# Local design captures
+screenshots/
