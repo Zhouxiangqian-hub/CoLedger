@@ -13,7 +13,7 @@ App.views = { dashboard: renderDashboard, ledger: renderLedger, assets: renderAs
 const SHORT = { dashboard: '全局', ledger: '记账', assets: '资产', pivot: '透视', plan: '规划', family: '家庭' };
 const $ = s => document.querySelector(s);
 let demoUsers = [];
-let demoPassword = 'demo1234';
+let demoPassword = '';
 let demoLoaded = false;
 
 function finishBoot() {
@@ -54,7 +54,7 @@ async function loadDemoUsers() {
       API.get('/api/auth/setup-status',{skipAuthEvent:true})
     ]);
     demoUsers = data.users || [];
-    demoPassword = data.demo_password || 'demo1234';
+    demoPassword = data.demo_password || '';
     const registerTab=$('#loginTabs [data-tab=register]');
     if(registerTab) registerTab.hidden=!setup.allow_registration;
     if(!setup.allow_registration) $('#registerPane').hidden=true;
@@ -68,7 +68,16 @@ async function loadDemoUsers() {
 function renderDemoUsers() {
   const box = $('#demoUsers');
   if (!box) return;
-  if (!demoUsers.length) { box.innerHTML = `<div class="card-note" style="grid-column:1/-1;padding:8px">请使用部署时创建的管理员账号登录。</div>`; return; }
+  const hasDemo = demoUsers.length > 0;
+  const demoBox = box.closest('.demo-box');
+  if (demoBox) demoBox.hidden = !hasDemo;
+  const switchBtn = $('#menuSwitchBtn');
+  if (switchBtn) switchBtn.hidden = !hasDemo;
+  const legal = $('#loginLegal');
+  if (legal) legal.textContent = hasDemo
+    ? '示例账本仅供体验。记录真实收支，请先创建自己的家庭。'
+    : '仅限受邀家庭成员登录使用。';
+  if (!hasDemo) { box.innerHTML = ''; return; }
   box.innerHTML = demoUsers.map(u => `<button type="button" class="demo-user ${u.role}" data-email="${esc(u.email)}" title="${esc(u.role_description || '')}">
     <span class="avatar" style="background:${esc(u.avatar_color || '#123D33')}">${esc((u.name || '?').slice(0, 1))}</span>
     <div><b>${esc(u.name)}</b><small>${esc(u.role_label)}</small></div>

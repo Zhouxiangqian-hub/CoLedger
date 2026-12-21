@@ -51,7 +51,7 @@
             <div class="form-error" id="loginError" hidden></div>
             <button class="btn primary lg block" type="submit">进入家庭账本 <span class="arrow">→</span></button>
           </form>
-          <div class="demo-box">
+          <div class="demo-box" hidden>
             <div class="demo-head"><span>体验示例家庭</span><em>选择身份直接进入</em></div>
             <div class="demo-grid" id="demoUsers"><div class="skeleton" style="height:56px"></div><div class="skeleton" style="height:56px"></div></div>
           </div>
@@ -82,7 +82,7 @@
             <button class="btn primary lg block" type="submit">创建家庭账本 <span class="arrow">→</span></button>
           </form>
         </div>
-        <p class="login-legal">示例账本仅供体验。记录真实收支，请先创建自己的家庭。</p>
+        <p class="login-legal" id="loginLegal">仅限受邀家庭成员登录使用。</p>
       </div>
     </div>
   </section>
@@ -143,7 +143,7 @@
             <div class="pop-head"><span class="avatar" id="menuAvatar">—</span><div><b id="menuName">—</b><small id="menuEmail">—</small></div></div>
             <div class="pop-role" id="menuRoleDesc">—</div>
             <button id="menuFamilyBtn"><span data-icon="family"></span> 家庭与权限</button>
-            <button id="menuSwitchBtn"><span data-icon="arrowRight"></span> 切换演示身份</button>
+            <button id="menuSwitchBtn" hidden><span data-icon="arrowRight"></span> 切换演示身份</button>
             <button id="menuLogoutBtn" class="danger"><span data-icon="logout"></span> 退出登录</button>
           </div>
         </div>
