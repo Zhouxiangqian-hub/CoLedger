@@ -140,6 +140,7 @@ class GoalIn(BaseModel):
     target_date: str
     monthly: float = Field(default=0, ge=0)
     rate: float = Field(default=4.5, ge=0, le=30)
+    color: Optional[str] = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
 
 
 class GoalUpdate(BaseModel):
@@ -149,6 +150,7 @@ class GoalUpdate(BaseModel):
     target_date: Optional[str] = None
     monthly: Optional[float] = Field(default=None, ge=0)
     rate: Optional[float] = Field(default=None, ge=0, le=30)
+    color: Optional[str] = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
 
 
 class TransactionIn(BaseModel):
@@ -180,7 +182,7 @@ class TransactionUpdate(BaseModel):
 
 
 class BudgetItem(BaseModel):
-    category1: str
+    category1: str = Field(min_length=1, max_length=40)
     amount: float = Field(ge=0)
 
 

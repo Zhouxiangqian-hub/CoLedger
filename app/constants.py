@@ -142,7 +142,11 @@ CLASS_LIBRARY = [
     {"name": "货币基金", "color": "#5AD8C8", "expected_return": 1.8, "target_weight": 0},
 ]
 
-GOAL_COLORS = ["#4C7DFF", "#FFB547", "#22C7B8", "#9B8CFF", "#FF7A9C"]
+# 家庭目标候选颜色：首选主题蓝，其余为活泼明快的辅助色，建议每个目标取不同颜色
+GOAL_COLORS = [
+    "#4C7DFF", "#22C7B8", "#FFB547", "#9B8CFF", "#FF7A9C",
+    "#38BDF8", "#4ED39A", "#FFD166", "#B79CFF", "#FF8F6B",
+]
 
 SAMPLE_BILL = {
     "merchant": "永辉超市 · 中关村店",

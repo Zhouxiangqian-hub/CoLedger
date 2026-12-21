@@ -3,7 +3,7 @@ import { App } from '../store.js';
 import {
   esc, money, wan, wanNum, pct, compact, dateShort, dateFull, icon, ringHTML, emptyState, toast, openModal,
   confirmDialog, hydrateIcons, setBtnLoading, goalStatusBadge, pctPlain,
-} from '../ui.js?v=20261222';
+} from '../ui.js?v=20261223';
 
 let selectedVariant = null;
 let selectedPlanId = null;
@@ -11,14 +11,17 @@ let planData = null;
 
 function goalCard(g, canManage) {
   const p = Math.min(100, Number(g.progress_pct || 0));
-  const color = g.status === 'behind' ? '#FFB547' : '#22C7B8';
+  const color = g.color || '#4C7DFF';
   let hint = '';
   if (g.status === 'done') hint = '目标已达成。可以保留作为纪念，或新建下一个目标。';
   else if (g.status === 'behind') hint = `按当前月供还差一些：测算每月需存 <b>${money(g.needed_monthly_cents, { decimals: 0 })}</b>，已设 <b>${money(g.monthly_cents, { decimals: 0 })}</b>。可提高月供、延后日期或降低目标。`;
   else hint = `按现有计划每月存 <b>${money(g.monthly_cents, { decimals: 0 })}</b>，预计按期达成。测算已考虑年化 ${Number(g.rate).toFixed(1)}% 的复利。`;
-  return `<div class="goal-card" data-goal-id="${g.id}">
+  return `<div class="goal-card" data-goal-id="${g.id}" style="--gc:${color}">
     <div class="gc-top">
-      <div><div class="gc-name">${esc(g.name)}</div><div class="gc-date">目标日 ${esc(g.target_date.slice(0, 7))} · 剩余 ${g.months_left} 个月</div></div>
+      <div class="gc-title">
+        <span class="gc-ico" style="background:linear-gradient(135deg, ${color}30, ${color}10);color:${color}">${icon('target')}</span>
+        <div><div class="gc-name">${esc(g.name)}</div><div class="gc-date">目标日 ${esc(g.target_date.slice(0, 7))} · 剩余 ${g.months_left} 个月</div></div>
+      </div>
       <div class="gc-actions">${goalStatusBadge(g.status)}${canManage ? `<button class="icon-btn sm" data-goal-edit="${g.id}" aria-label="编辑目标">${icon('edit')}</button><button class="icon-btn sm" data-goal-del="${g.id}" aria-label="删除目标">${icon('trash')}</button>` : ''}</div>
     </div>
     <div class="gc-big">${wanNum(g.saved_cents, 1)}<small>万 / 目标 ${wanNum(g.target_cents, 1)} 万</small></div>
@@ -28,8 +31,15 @@ function goalCard(g, canManage) {
   </div>`;
 }
 
-function openGoalModal(goal = null) {
+const FALLBACK_GOAL_COLORS = ['#4C7DFF', '#22C7B8', '#FFB547', '#9B8CFF', '#FF7A9C', '#38BDF8', '#4ED39A', '#FFD166', '#B79CFF', '#FF8F6B'];
+
+function openGoalModal(goal = null, existingGoals = []) {
   const isEdit = !!goal;
+  const palette = (App.state.meta?.goal_colors?.length ? App.state.meta.goal_colors : FALLBACK_GOAL_COLORS);
+  const taken = new Set(existingGoals.filter(x => x.id !== goal?.id).map(x => x.color).filter(Boolean));
+  const freeColors = palette.filter(c => !taken.has(c));
+  const allTaken = freeColors.length === 0;
+  const initialColor = goal?.color || freeColors[0] || palette[(existingGoals.length || 0) % palette.length];
   const fields = `
     <div class="field"><label>目标名称</label><input class="input" name="name" maxlength="40" value="${esc(goal?.name || '')}" placeholder="例如：子女教育金 / 换房首付" required /></div>
     <div class="two">
@@ -41,6 +51,18 @@ function openGoalModal(goal = null) {
       <div class="field"><label>计划每月存入（元）</label><input class="input" name="monthly" inputmode="decimal" value="${goal ? (goal.monthly_cents / 100).toFixed(2) : '0'}" placeholder="0" /></div>
     </div>
     <div class="field"><label>预期年化收益率（%）</label><input class="input" name="rate" inputmode="decimal" value="${goal ? Number(goal.rate).toFixed(1) : '4.5'}" placeholder="4.5" /><div class="form-hint">系统会按「已备金额 + 每月存入」复利测算到期能否达成，并给出需要的月供。</div></div>
+    <div class="field">
+      <label>目标颜色</label>
+      <div class="goal-colors" id="goalColors" role="group" aria-label="选择目标颜色">
+        ${palette.map(c => {
+          const usedByOther = taken.has(c) && c !== initialColor;
+          const disabled = usedByOther && !allTaken;
+          return `<button type="button" class="goal-color ${c === initialColor ? 'on' : ''} ${usedByOther ? 'taken' : ''}" data-color="${c}" style="--gc:${c}" aria-pressed="${c === initialColor}" ${disabled ? 'disabled' : ''} title="${disabled ? '其他目标正在使用该颜色' : '选择这个颜色'}"></button>`;
+        }).join('')}
+      </div>
+      <input type="hidden" name="color" value="${initialColor}" />
+      <div class="form-hint">每个目标使用不同颜色，卡片图标与进度条会随颜色变化；首选主题蓝。</div>
+    </div>
     <output id="projection" class="value-preview" aria-live="polite"></output>
     <div class="form-error" id="goalError" hidden></div>`;
   openModal({
@@ -51,6 +73,16 @@ function openGoalModal(goal = null) {
     onMount(root, api) {
       const err = root.querySelector('#goalError');
       const form = root.querySelector('#goalForm');
+      const colorInput = form.querySelector('input[name="color"]');
+      root.querySelectorAll('.goal-color').forEach(btn => btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        colorInput.value = btn.dataset.color;
+        root.querySelectorAll('.goal-color').forEach(x => {
+          const on = x === btn;
+          x.classList.toggle('on', on);
+          x.setAttribute('aria-pressed', String(on));
+        });
+      }));
       function preview() {
         const fields = form.elements;
         const out = root.querySelector('#projection');
@@ -82,7 +114,7 @@ function openGoalModal(goal = null) {
         if (!target_date) return showErr('请选择目标日期');
         if (!Number.isFinite(target) || target <= 0) return showErr('目标金额需大于 0');
         if (![saved, monthly, rate].every(v => Number.isFinite(v) && v >= 0)) return showErr('已备、月供、收益率需为不小于 0 的数字');
-        const payload = { name, target, saved, target_date, monthly, rate };
+        const payload = { name, target, saved, target_date, monthly, rate, color: String(fd.get('color') || colorInput.value || initialColor) };
         const btn = e.currentTarget; setBtnLoading(btn, true);
         try {
           if (isEdit) await API.patch(`/api/goals/${goal.id}`, payload);
@@ -436,9 +468,9 @@ export async function renderPlan(container, intent={}) {
   hydrateIcons(container);
 
   // goals
-  const openGoal = id => { const g = goals.find(x => x.id === Number(id)); if (g) openGoalModal(g); };
-  container.querySelector('#addGoalBtn')?.addEventListener('click', () => openGoalModal());
-  container.querySelector('#emptyAddGoal')?.addEventListener('click', () => openGoalModal());
+  const openGoal = id => { const g = goals.find(x => x.id === Number(id)); if (g) openGoalModal(g, goals); };
+  container.querySelector('#addGoalBtn')?.addEventListener('click', () => openGoalModal(null, goals));
+  container.querySelector('#emptyAddGoal')?.addEventListener('click', () => openGoalModal(null, goals));
   container.querySelectorAll('[data-goal-edit]').forEach(b => b.addEventListener('click', () => openGoal(b.dataset.goalEdit)));
   container.querySelectorAll('[data-goal-del]').forEach(b => b.addEventListener('click', async () => {
     const g = goals.find(x => x.id === Number(b.dataset.goalDel)); if (!g) return;

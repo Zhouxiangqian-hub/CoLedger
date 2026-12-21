@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from .audit import log_audit
-from .constants import BUILTIN_CLASSES
+from .constants import BUILTIN_CLASSES, GOAL_COLORS
 from .config import BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_NAME, BOOTSTRAP_ADMIN_PASSWORD, BOOTSTRAP_FAMILY_NAME
 from .database import Base, SessionLocal, engine
 from .deps import Ctx
@@ -168,7 +168,8 @@ def seed(db):
     ]
     for name, target, saved, dt, monthly, rate, sort in goals:
         db.add(Goal(family_id=fid, name=name, target_cents=target, saved_cents=saved, target_date=dt,
-                    monthly_cents=monthly, rate=rate, sort=sort))
+                    monthly_cents=monthly, rate=rate, sort=sort,
+                    color=GOAL_COLORS[(sort - 1) % len(GOAL_COLORS)]))
 
     budget_defs = [
         ("餐饮美食", 4_500), ("交通出行", 1_500), ("居住生活", 12_000), ("购物消费", 3_500),

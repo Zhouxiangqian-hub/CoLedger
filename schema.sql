@@ -144,6 +144,7 @@ CREATE TABLE `goals` (
   `target_date` date NOT NULL,
   `monthly_cents` bigint DEFAULT NULL,
   `rate` decimal(5,2) DEFAULT NULL,
+  `color` varchar(16) DEFAULT NULL,
   `sort` int DEFAULT NULL,
   `created_at` datetime DEFAULT NULL,
   `updated_at` datetime DEFAULT NULL,

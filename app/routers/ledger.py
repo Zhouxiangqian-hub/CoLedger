@@ -223,14 +223,18 @@ def get_budgets(ctx: Ctx = Depends(require_perm('manage_budgets'))):
 
 @router.put("/budgets")
 def put_budgets(body: BudgetsIn, ctx: Ctx = Depends(require_perm("manage_budgets"))):
-    valid_cats = {c["name"] for c in EXPENSE_CATS}
+    names = []
     seen = set()
     for item in body.items:
-        if item.category1 not in valid_cats:
-            raise HTTPException(status_code=400, detail=f"未知预算分类：{item.category1}")
-        if item.category1 in seen:
-            raise HTTPException(status_code=400, detail=f"预算分类重复：{item.category1}")
-        seen.add(item.category1)
+        name = (item.category1 or "").strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="预算子项名称不能为空")
+        if len(name) > 40:
+            raise HTTPException(status_code=400, detail="预算子项名称最多 40 个字符")
+        if name in seen:
+            raise HTTPException(status_code=400, detail=f"预算子项重复：{name}")
+        seen.add(name)
+        names.append((item, name))
     sub_cents = sum(yuan_to_cents(item.amount) for item in body.items if item.amount > 0)
     if body.total is None:
         total_cents = sub_cents  # 未单独设置总预算：由子项汇总
@@ -239,9 +243,9 @@ def put_budgets(body: BudgetsIn, ctx: Ctx = Depends(require_perm("manage_budgets
         if sub_cents > total_cents:
             raise HTTPException(status_code=400, detail="子项分摊合计不能超过总预算")
     ctx.db.query(Budget).filter(Budget.family_id == ctx.family_id).delete()
-    for item in body.items:
+    for item, name in names:
         if item.amount > 0:
-            ctx.db.add(Budget(family_id=ctx.family_id, category1=item.category1, amount_cents=yuan_to_cents(item.amount)))
+            ctx.db.add(Budget(family_id=ctx.family_id, category1=name, amount_cents=yuan_to_cents(item.amount)))
     setting = ctx.db.query(BudgetSetting).filter(BudgetSetting.family_id == ctx.family_id).first()
     if setting is None:
         if total_cents > 0:

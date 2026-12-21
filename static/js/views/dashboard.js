@@ -1,7 +1,7 @@
 import { API } from '../api.js';
 import { App } from '../store.js';
-import { dateFull, dateShort, esc, money, pct, icon, openModal, goalStatusBadge } from '../ui.js?v=20261222';
-import { waterfallChart } from '../charts.js?v=20261222';
+import { dateFull, dateShort, esc, money, pct, icon, openModal, goalStatusBadge } from '../ui.js?v=20261223';
+import { waterfallChart } from '../charts.js?v=20261223';
 
 const colors = {property:'#4C7DFF', investment:'#22C7B8', cash:'#FFB547', other:'#9B8CFF'};
 const amount = cents => money(cents, { decimals: cents % 100 ? 2 : 0 });
@@ -147,7 +147,7 @@ export async function renderDashboard(container) {
       }).join('')||'<p class="empty">记下第一笔收支后，在这里快速回看。</p>') : data.reminders.map(r=>`<p class="reminder">${esc(r.text)}</p>`).join('')||'暂无提醒'}
     </section>
     <section class="card follow"><div class="card-head"><h2>目标进度</h2>${link('查看规划','plan')}</div>
-      ${data.goals.map(g=>`<button data-goal="${g.id}"><span>${esc(g.name)} ${goalStatusBadge(g.status)}</span><b>${g.progress_pct}%</b><progress max="100" value="${g.progress_pct}"></progress></button>`).join('')||'<p class="card-sub">在理财规划中设定目标和每月存入金额。</p>'}
+      ${data.goals.map(g=>`<button data-goal="${g.id}" style="--gc:${g.color || '#4C7DFF'}"><span><i class="goal-dot" style="background:${g.color || '#4C7DFF'}"></i>${esc(g.name)} ${goalStatusBadge(g.status)}</span><b>${g.progress_pct}%</b><progress max="100" value="${g.progress_pct}"></progress></button>`).join('')||'<p class="card-sub">在理财规划中设定目标和每月存入金额。</p>'}
       ${canRead ? `<button class="budget-link" data-go="budget">${icon('wallet')}<span>${budgets.length ? `预算使用最高 · ${esc(budgets[0].category1)} ${budgets[0].pct}%`:'设置分类预算'}</span>${icon('chevronRight')}</button>`:''}
       ${data.reminders.filter(r=>r.kind==='recurring'&&canRead).map(r=>`<p class="card-note">${esc(r.text)}</p>`).join('')}
     </section></div>`;

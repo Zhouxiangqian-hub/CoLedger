@@ -3,10 +3,11 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..audit import log_audit
+from ..constants import GOAL_COLORS
 from ..deps import Ctx, get_ctx, require_perm
 from ..finance import yuan_to_cents
 from ..models import Goal, RebalanceTask
-from ..plan_service import adopt_plan, generate_ai_plan, goal_calc, plan_overview
+from ..plan_service import adopt_plan, generate_ai_plan, goal_calc, goal_color, plan_overview
 from ..schemas import AdoptIn, GoalIn, GoalUpdate, TaskUpdate
 from ..timeutil import utcnow
 
@@ -35,10 +36,15 @@ def list_goals(ctx: Ctx = Depends(get_ctx)):
 @router.post("/goals")
 def create_goal(body: GoalIn, ctx: Ctx = Depends(require_perm("manage_goals"))):
     target_date = _parse_goal_date(body.target_date)
-    max_sort = max([g.sort or 0 for g in ctx.db.query(Goal).filter(Goal.family_id == ctx.family_id).all()] or [0])
+    existing = ctx.db.query(Goal).filter(Goal.family_id == ctx.family_id).all()
+    max_sort = max([g.sort or 0 for g in existing] or [0])
+    color = body.color.upper() if body.color else ""
+    if not color:
+        used = {goal_color(g) for g in existing}
+        color = next((c for c in GOAL_COLORS if c not in used), GOAL_COLORS[len(existing) % len(GOAL_COLORS)])
     g = Goal(family_id=ctx.family_id, name=body.name.strip(), target_cents=yuan_to_cents(body.target),
              saved_cents=yuan_to_cents(body.saved), target_date=target_date, monthly_cents=yuan_to_cents(body.monthly),
-             rate=body.rate, sort=max_sort + 1)
+             rate=body.rate, color=color, sort=max_sort + 1)
     ctx.db.add(g)
     ctx.db.flush()
     log_audit(ctx, "goal.create", f"新建目标「{g.name}」：目标 ¥{g.target_cents / 100:,.0f}", "goal", g.id)
@@ -64,6 +70,8 @@ def update_goal(goal_id: int, body: GoalUpdate, ctx: Ctx = Depends(require_perm(
         g.rate = data["rate"]
     if "target_date" in data and data["target_date"]:
         g.target_date = _parse_goal_date(data["target_date"])
+    if data.get("color"):
+        g.color = data["color"].upper()
     log_audit(ctx, "goal.update", f"修改目标「{g.name}」", "goal", g.id)
     ctx.db.commit()
     return {"ok": True, "item": goal_calc(g)}

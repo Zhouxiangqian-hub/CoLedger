@@ -8,6 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -23,11 +24,30 @@ _auth_attempts=defaultdict(deque)
 _auth_lock=Lock()
 
 
+def _ensure_schema():
+    """轻量增量迁移：为旧库补充新增列，并按排序回填目标默认色。"""
+    insp = inspect(engine)
+    tables = set(insp.get_table_names())
+    if "goals" in tables:
+        cols = {c["name"] for c in insp.get_columns("goals")}
+        if "color" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE goals ADD COLUMN color VARCHAR(16) NULL"))
+    if "goals" in tables:
+        from .constants import GOAL_COLORS
+        with engine.begin() as conn:
+            rows = conn.execute(text("SELECT id, sort FROM goals WHERE color IS NULL OR color = ''")).fetchall()
+            for gid, sort in rows:
+                idx = (max(1, int(sort or 1)) - 1) % len(GOAL_COLORS)
+                conn.execute(text("UPDATE goals SET color = :c WHERE id = :id"), {"c": GOAL_COLORS[idx], "id": gid})
+
+
 @app.on_event("startup")
 def _startup():
     if APP_ENV=='production' and (JWT_SECRET=='coledger-local-dev-secret-change-me-in-production' or len(JWT_SECRET)<32):
         raise RuntimeError('生产环境必须设置至少 32 字符的随机 JWT_SECRET')
     Base.metadata.create_all(bind=engine)
+    _ensure_schema()
     if AUTO_SEED:
         from .seed import seed_if_empty
         seed_if_empty()

@@ -3,7 +3,7 @@ import { App } from '../store.js';
 import {
   esc, money, money0, wan, wanNum, pct, compact, dateShort, dateTime, icon, ringHTML, legendHTML,
   emptyState, toast, openModal, confirmDialog, hydrateIcons, setBtnLoading, pageHead,
-} from '../ui.js?v=20261222';
+} from '../ui.js?v=20261223';
 
 const GROUP_ORDER = ['cash', 'investment', 'property', 'other', 'liability'];
 const GROUP_LABEL = { cash: '现金及存款', investment: '投资账户', property: '房产', other: '其他资产', liability: '负债' };
@@ -63,7 +63,7 @@ function accountsTable(accounts, canEdit) {
 }
 
 function classLegend(classes, investable) {
-  return classes.map(c => `<div class="legend-row"><i style="background:${c.color}"></i><span class="n">${esc(c.name)} <span style="color:var(--faint);font-size:10px">目标 ${c.target_weight.toFixed(0)}%</span></span><span class="v money">${wanNum(c.actual_cents, 1)}</span><span class="p">${c.actual_weight.toFixed(0)}%</span></div>`).join('');
+  return classes.map(c => `<div class="legend-row" data-ring-name="${esc(c.name)}"><i style="background:${c.color}"></i><span class="n">${esc(c.name)} <span style="color:var(--faint);font-size:10px">目标 ${c.target_weight.toFixed(0)}%</span></span><span class="v money">${wanNum(c.actual_cents, 1)}</span><span class="p">${c.actual_weight.toFixed(0)}%</span></div>`).join('');
 }
 
 function modalShell({ title, subtitle, fields, saveText, onSave, onDelete, isEdit }) {

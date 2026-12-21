@@ -4,8 +4,8 @@ import {
   esc, money, wan, wanNum, pct, compact, dateFull, dateShort, dateDay, monthLabel, shiftMonth, todayISO,
   icon, ringHTML, legendHTML, emptyState, toast, openModal, closeModal, confirmDialog, hydrateIcons,
   setBtnLoading, catListFor, catIcon, debounce, conicGradient,
-} from '../ui.js?v=20261222';
-import { lineChart } from '../charts.js?v=20261222';
+} from '../ui.js?v=20261223';
+import { lineChart } from '../charts.js?v=20261223';
 
 const S = {
   month: App.state.currentMonth || '',
@@ -842,9 +842,12 @@ async function openBudgetModal() {
   try { data = await API.get('/api/budgets'); } catch (err) { toast(err.message, 'error'); return; }
   const cats = App.state.meta.expense_cats || [];
   const catOrder = cats.map(c => c.name);
-  const loaded = {};
-  (data.items || []).forEach(b => { if (b.amount_cents > 0) loaded[b.category1] = b.amount_cents / 100; });
-  const draft = catOrder.filter(name => name in loaded).map(name => ({ category1: name, amount: String(loaded[name]) }));
+  const loaded = new Map();
+  (data.items || []).forEach(b => { if (b.amount_cents > 0) loaded.set(b.category1, b.amount_cents / 100); });
+  const draft = [
+    ...catOrder.filter(name => loaded.has(name)).map(name => ({ category1: name, amount: String(loaded.get(name)) })),
+    ...[...loaded.keys()].filter(name => !catOrder.includes(name)).map(name => ({ category1: name, amount: String(loaded.get(name)) })),
+  ];
   const storedTotal = (data.total_cents || 0) / 100;
   const initialTotal = storedTotal > 0 ? storedTotal : draft.reduce((s, d) => s + (Number(d.amount) || 0), 0);
   const fmtMoney = v => Number(v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -853,7 +856,7 @@ async function openBudgetModal() {
 
   openModal({
     title: '月度预算',
-    subtitle: '设置总预算，再按消费分类分配子项额度；子项合计不能超过总预算。',
+    subtitle: '设置总预算，再按消费分类分配子项额度；子项合计不能超过总预算，子项名称可直接修改或自定义。',
     wide: true,
     body: `
       <div class="budget-total-row">
@@ -868,28 +871,42 @@ async function openBudgetModal() {
       </div>
       <div class="budget-items-head"><b>子项分摊</b><span class="card-note" id="budgetSubCount"></span></div>
       <div id="budgetItems" class="budget-items"></div>
-      <div class="budget-add">
+      <div class="budget-add" id="budgetAddRow">
         <select class="select" id="budgetAddCat" aria-label="选择子项分类"></select>
+        <input class="input" id="budgetCustomName" maxlength="40" placeholder="自定义名称，如：宠物 / 房贷" aria-label="自定义子项名称" hidden />
         <input class="input" id="budgetAddAmt" inputmode="decimal" placeholder="金额（元）" aria-label="子项金额" />
         <button type="button" class="btn sm" id="budgetAddBtn">${icon('plus')} 添加子项</button>
       </div>
-      <div class="form-hint">总预算留空时将按子项合计汇总；也可先定总预算，再为子项分配不超过总预算的额度。</div>`,
+      <div class="form-hint">子项名称可直接点击修改；在下方选择「自定义子项…」可添加列表之外的子项。总预算留空时将按子项合计汇总。</div>`,
     footer: `<span class="foot-note">预算与流水实时联动；达到 85% 会在首页提醒。</span><button class="btn" data-close>取消</button><button class="btn primary" data-save>保存预算</button>`,
     onMount(root, api) {
       const itemsBox = root.querySelector('#budgetItems');
       const totalInput = root.querySelector('#budgetTotal');
       const meter = root.querySelector('#budgetMeter');
       const subCount = root.querySelector('#budgetSubCount');
+      const addRow = root.querySelector('#budgetAddRow');
       const addSel = root.querySelector('#budgetAddCat');
+      const customName = root.querySelector('#budgetCustomName');
       const addAmt = root.querySelector('#budgetAddAmt');
       const addBtn = root.querySelector('#budgetAddBtn');
       const sumBtn = root.querySelector('#sumBudgetBtn');
 
       const amountOf = d => { const t = String(d.amount).trim(); return amtRe.test(t) ? Number(t) : 0; };
       const sumItems = () => draft.reduce((s, d) => s + amountOf(d), 0);
+      const toggleCustom = () => {
+        const isCustom = addSel.value === '__custom__';
+        customName.hidden = !isCustom;
+        addRow.classList.toggle('custom', isCustom);
+      };
       const syncAddSelect = () => {
-        const used = new Set(draft.map(d => d.category1));
-        addSel.innerHTML = `<option value="">添加子项…</option>` + catOrder.filter(n => !used.has(n)).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+        const prev = addSel.value;
+        const used = new Set(draft.map(d => String(d.category1 || '').trim()));
+        const avail = catOrder.filter(n => !used.has(n));
+        addSel.innerHTML = `<option value="">添加子项…</option>`
+          + avail.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')
+          + `<option value="__custom__">自定义子项…</option>`;
+        addSel.value = prev && (prev === '__custom__' || avail.includes(prev)) ? prev : '';
+        toggleCustom();
       };
       const updateMeter = () => {
         const sub = sumItems();
@@ -912,21 +929,35 @@ async function openBudgetModal() {
       const renderItems = () => {
         itemsBox.innerHTML = draft.length ? draft.map((d, i) => `
           <div class="budget-item" data-idx="${i}">
-            <span class="bi-name">${esc(d.category1)}</span>
+            <input class="input bi-name" data-name="${i}" value="${esc(d.category1)}" maxlength="40" placeholder="子项名称" aria-label="子项 ${i + 1} 名称" />
             <div class="bi-input"><span>¥</span><input class="input" inputmode="decimal" data-amt="${i}" value="${esc(d.amount)}" placeholder="0.00" aria-label="${esc(d.category1)}子项预算" /></div>
             <button type="button" class="icon-btn sm" data-del="${i}" aria-label="删除子项 ${esc(d.category1)}">${icon('trash')}</button>
-          </div>`).join('') : '<div class="budget-empty">还没有子项，在下方选择分类并填写金额后点击「添加子项」。</div>';
+          </div>`).join('') : '<div class="budget-empty">还没有子项，在下方选择分类或自定义子项并填写金额后点击「添加子项」。</div>';
         syncAddSelect();
         updateMeter();
       };
       const addItem = () => {
-        const cat = addSel.value;
-        if (!cat) { toast('请选择要添加的子项分类', 'error'); addSel.focus(); return; }
+        const sel = addSel.value;
+        let name = '';
+        if (sel === '__custom__') {
+          name = customName.value.trim();
+          if (!name) { toast('请输入自定义子项名称', 'error'); customName.focus(); return; }
+        } else if (sel) {
+          name = sel;
+        } else {
+          toast('请选择要添加的子项分类或自定义子项', 'error'); addSel.focus(); return;
+        }
+        if (name.length > 40) { toast('子项名称最多 40 个字符', 'error'); (sel === '__custom__' ? customName : addSel).focus(); return; }
+        if (draft.some(d => String(d.category1 || '').trim() === name)) {
+          toast(`已存在名为「${name}」的子项`, 'error'); (sel === '__custom__' ? customName : addSel).focus(); return;
+        }
         const raw = addAmt.value.trim();
         if (raw && !amtRe.test(raw)) { toast('子项金额应为非负数，最多两位小数', 'error'); addAmt.focus(); return; }
         if (!raw || Number(raw) <= 0) { toast('请输入大于 0 的子项金额', 'error'); addAmt.focus(); return; }
-        draft.push({ category1: cat, amount: raw });
+        draft.push({ category1: name, amount: raw });
         addAmt.value = '';
+        if (sel === '__custom__') customName.value = '';
+        addSel.value = '';
         renderItems();
         addSel.focus();
       };
@@ -937,7 +968,19 @@ async function openBudgetModal() {
         updateMeter();
         toast('已按子项合计汇总总预算', 'info', 1800);
       });
+      addSel.addEventListener('change', () => {
+        toggleCustom();
+        if (addSel.value === '__custom__') customName.focus();
+      });
+      customName.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } });
       itemsBox.addEventListener('input', e => {
+        if (e.target.matches('[data-name]')) {
+          const i = Number(e.target.dataset.name);
+          draft[i].category1 = e.target.value;
+          syncAddSelect();
+          updateMeter();
+          return;
+        }
         const inp = e.target.closest('[data-amt]');
         if (!inp) return;
         draft[Number(inp.dataset.amt)].amount = inp.value;
@@ -957,7 +1000,13 @@ async function openBudgetModal() {
         if (rawTotal && !amtRe.test(rawTotal)) { totalInput.focus(); toast('总预算应为非负数，最多两位小数', 'error'); return; }
         const badIdx = draft.findIndex(d => String(d.amount).trim() !== '' && !amtRe.test(String(d.amount).trim()));
         if (badIdx >= 0) { itemsBox.querySelector(`[data-amt="${badIdx}"]`)?.focus(); toast('子项金额应为非负数，最多两位小数', 'error'); return; }
-        const items = draft.map(d => ({ category1: d.category1, amount: amountOf(d) })).filter(x => x.amount > 0);
+        const active = draft.map((d, i) => ({ d, i, amount: amountOf(d), rawAmt: String(d.amount).trim() }))
+          .filter(x => x.rawAmt !== '' && x.amount > 0);
+        const badName = active.find(x => { const n = String(x.d.category1 || '').trim(); return !n || n.length > 40; });
+        if (badName) { itemsBox.querySelector(`[data-name="${badName.i}"]`)?.focus(); toast('子项名称不能为空，且最多 40 个字符', 'error'); return; }
+        const names = active.map(x => String(x.d.category1).trim());
+        if (new Set(names).size !== names.length) { toast('存在重名子项，请修改名称后再保存', 'error'); return; }
+        const items = active.map((x, idx) => ({ category1: names[idx], amount: x.amount }));
         const sub = items.reduce((acc, x) => acc + x.amount, 0);
         const total = rawTotal === '' ? sub : Number(rawTotal);
         if (sub > total + 1e-9) { totalInput.focus(); toast('子项分摊合计不能超过总预算', 'error'); return; }

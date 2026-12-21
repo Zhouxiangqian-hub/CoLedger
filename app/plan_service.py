@@ -2,7 +2,7 @@ import json
 from collections import defaultdict
 from datetime import date, timedelta
 
-from .constants import BUILTIN_CLASSES
+from .constants import BUILTIN_CLASSES, GOAL_COLORS
 from .finance import build_holdings, holding_market_cents, num, yuan_to_cents
 from .models import Account, AiPlan, AssetClass, AuditLog, Goal, Holding, RebalanceTask
 from .timeutil import utcnow
@@ -15,6 +15,14 @@ VARIANT_BASE = {
     "defensive": {"name": "保守防守", "buckets": {"equity": 30, "bond": 45, "cash": 15, "alt": 10},
                   "tone": "以现金流与目标确定性优先，显著降低权益仓位，适合目标临近或风险承受力下降时。"},
 }
+
+
+def goal_color(g: Goal) -> str:
+    """目标颜色：优先取已保存颜色；旧数据按排序回退到候选色，保证每个目标颜色不同。"""
+    saved = (g.color or "").strip()
+    if saved:
+        return saved.upper()
+    return GOAL_COLORS[(max(1, int(g.sort or 1)) - 1) % len(GOAL_COLORS)]
 
 
 def goal_calc(g: Goal, today: date | None = None) -> dict:
@@ -50,7 +58,7 @@ def goal_calc(g: Goal, today: date | None = None) -> dict:
         "rate": num(g.rate), "gap_cents": gap, "months_left": months,
         "fv_saved_cents": int(round(fv_saved)), "needed_monthly_cents": need_cents,
         "progress_pct": round(min(100.0, saved / target * 100), 1) if target else 0.0,
-        "status": status, "status_label": status_label,
+        "status": status, "status_label": status_label, "color": goal_color(g),
     }
 
 

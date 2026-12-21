@@ -53,32 +53,29 @@
 .flow b { transition: color .18s ease; }
 .flow:hover b { color: var(--blue); }
 
-/* ---------- 环形图 / 图例 ---------- */
-.ring {
-  transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s ease, filter .3s ease;
-  cursor: default;
-}
-.ring:hover {
-  transform: scale(1.035);
-  filter: saturate(1.08);
-  box-shadow: 0 12px 26px -12px rgba(76, 125, 255, .45);
-}
+/* ---------- 环形图 / 图例：只突出鼠标所在的类别段 ---------- */
+.ring { cursor: default; }
+.ring:hover { transform: none; filter: none; box-shadow: none; }
 .ring::after { transition: background .2s ease; }
+.ring .ring-seg:hover, .ring .ring-seg.is-active {
+  stroke-width: 28;
+  filter: drop-shadow(0 5px 9px rgba(37, 74, 150, .32));
+}
 .legend-row {
   border-radius: 8px; padding: 3px 6px; margin: -3px -6px;
-  transition: background .18s ease, transform .18s ease;
+  transition: background .18s ease, transform .18s ease, box-shadow .18s ease;
 }
 .legend-row i { transition: transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s ease; }
-.legend-row:hover { background: rgba(76, 125, 255, .07); transform: translateX(2px); }
-.legend-row:hover i { transform: translateY(-1px) scale(1.45) rotate(8deg); box-shadow: 0 2px 6px rgba(37, 74, 150, .25); }
-.legend-row:hover .v { color: var(--blue); }
+.legend-row:hover, .legend-row.is-active {
+  background: rgba(76, 125, 255, .08); transform: translateX(2px);
+}
+.legend-row:hover i, .legend-row.is-active i { transform: translateY(-1px) scale(1.45) rotate(8deg); box-shadow: 0 2px 6px rgba(37, 74, 150, .25); }
+.legend-row:hover .v, .legend-row.is-active .v { color: var(--blue); }
 .legend-row .v, .legend-row .p { transition: color .18s ease; }
 
-/* ---------- 资产分布甜甜圈 ---------- */
-.orbit svg { transition: transform .35s cubic-bezier(.2, .8, .2, 1), filter .35s ease; }
-.orbit:hover svg { transform: rotate(-90deg) scale(1.045); filter: drop-shadow(0 8px 14px rgba(76, 125, 255, .22)); }
-.orbit .orbit-arc { transition: stroke-width .2s ease, opacity .2s ease; cursor: pointer; }
-.orbit .orbit-arc:hover { stroke-width: 21; opacity: .96; }
+/* ---------- 资产分布甜甜圈：只有悬停的扇区加粗 ---------- */
+.orbit .orbit-arc { transition: stroke-width .22s cubic-bezier(.2, .8, .2, 1), filter .22s ease; cursor: pointer; }
+.orbit .orbit-arc:hover { stroke-width: 22; filter: drop-shadow(0 4px 8px rgba(37, 74, 150, .3)); }
 .distribution-list button {
   border-radius: 9px; padding: 5px 6px; margin: 0 -6px; width: calc(100% + 12px);
   transition: background .18s ease, transform .18s ease, color .18s ease;
@@ -142,6 +139,14 @@
 }
 .budget-item:hover { border-color: #c9daff; background: #fff; transform: translateY(-1px); box-shadow: 0 6px 14px -12px rgba(37, 74, 150, .45); }
 .budget-item .bi-name { font-size: 13px; font-weight: 550; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budget-item .bi-name.input {
+  height: 36px; padding: 0 10px; font-size: 13px; font-weight: 600; color: var(--ink);
+  background: #fff; border: 1px solid transparent; border-radius: 9px; width: 100%; min-width: 0;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.budget-item .bi-name.input:hover { border-color: #d5e1f7; }
+.budget-item .bi-name.input:focus { outline: none; border-color: #7698fa; box-shadow: 0 0 0 3px rgba(41, 86, 214, .09); background: #fff; }
+.budget-item .bi-name.input::placeholder { color: var(--faint); font-weight: 500; }
 .budget-item .bi-input {
   display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 9px;
   background: #fff; border: 1px solid var(--line); border-radius: 9px;
@@ -154,10 +159,11 @@
   text-align: right; font-weight: 600; color: var(--ink); width: 100%;
 }
 .budget-empty { text-align: center; padding: 18px; border: 1px dashed #d5e1f5; border-radius: 11px; font-size: 12.5px; color: var(--muted); }
-.budget-add { display: grid; grid-template-columns: 1fr 140px auto; gap: 8px; align-items: center; }
+.budget-add { display: grid; grid-template-columns: minmax(0, 1fr) 140px auto; gap: 8px; align-items: center; }
+.budget-add.custom { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 140px auto; }
 @media (max-width: 560px) {
-  .budget-item { grid-template-columns: 1fr 118px 34px; }
-  .budget-add { grid-template-columns: 1fr 1fr; }
+  .budget-item { grid-template-columns: minmax(0, 1fr) 118px 34px; }
+  .budget-add, .budget-add.custom { grid-template-columns: 1fr 1fr; }
   .budget-add .btn { grid-column: 1 / -1; }
 }
 
@@ -175,8 +181,40 @@
 .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .ring .ring-seg {
   cursor: pointer;
-  transition: stroke-width .2s cubic-bezier(.2, .8, .2, 1), opacity .2s ease, filter .2s ease;
+  transition: stroke-width .22s cubic-bezier(.2, .8, .2, 1), filter .22s ease;
 }
-.ring .ring-seg:hover { stroke-width: 27; filter: drop-shadow(0 4px 8px rgba(37, 74, 150, .28)); }
-.ring:hover .ring-seg:not(:hover) { opacity: .78; }
 .ring .ring-track { transition: stroke .2s ease; }
+
+
+/* ---------- 家庭目标：彩色图标 + 每个目标独立配色 ---------- */
+.goal-card .gc-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.goal-card .gc-ico {
+  width: 36px; height: 36px; border-radius: 11px; flex: none;
+  display: grid; place-items: center;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .65), 0 5px 12px -8px rgba(37, 74, 150, .35);
+}
+.goal-card .gc-ico svg { width: 19px; height: 19px; }
+.goal-card .gc-track i { border-radius: 999px; }
+.goal-colors { display: flex; flex-wrap: wrap; gap: 9px; padding-top: 2px; }
+.goal-color {
+  width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+  background: var(--gc); position: relative;
+  box-shadow: 0 2px 6px -2px rgba(37, 74, 150, .35);
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s ease, opacity .18s ease;
+}
+.goal-color:hover { transform: translateY(-1px) scale(1.08); }
+.goal-color.on {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--gc);
+  transform: scale(1.04);
+}
+.goal-color.on::after {
+  content: ''; position: absolute; left: 50%; top: 46%; width: 7px; height: 12px;
+  border: solid #fff; border-width: 0 2.2px 2.2px 0;
+  transform: translate(-50%, -50%) rotate(42deg);
+}
+.goal-color:disabled { opacity: .28; cursor: not-allowed; }
+.goal-color:disabled:hover { transform: none; }
+.follow .goal-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.follow button[data-goal] { --gc: #426de9; }
+.follow progress { accent-color: var(--gc); }
+.follow progress::-webkit-progress-value { background: var(--gc); border-radius: 6px; }

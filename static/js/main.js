@@ -1,12 +1,12 @@
 import { API } from './api.js';
 import { App } from './store.js';
-import { toast, hydrateIcons, icon, esc, closeModal } from './ui.js?v=20261222';
-import { renderDashboard } from './views/dashboard.js?v=20261222';
-import { renderLedger, quickEntry } from './views/ledger.js?v=20261222';
-import { renderAssets } from './views/assets.js?v=20261222';
-import { renderPivot } from './views/pivot.js?v=20261222';
-import { renderPlan } from './views/plan.js?v=20261222';
-import { renderFamily } from './views/family.js?v=20261222';
+import { toast, hydrateIcons, icon, esc, closeModal } from './ui.js?v=20261223';
+import { renderDashboard } from './views/dashboard.js?v=20261223';
+import { renderLedger, quickEntry } from './views/ledger.js?v=20261223';
+import { renderAssets } from './views/assets.js?v=20261223';
+import { renderPivot } from './views/pivot.js?v=20261223';
+import { renderPlan } from './views/plan.js?v=20261223';
+import { renderFamily } from './views/family.js?v=20261223';
 
 App.views = { dashboard: renderDashboard, ledger: renderLedger, assets: renderAssets, pivot: renderPivot, plan: renderPlan, family: renderFamily };
 

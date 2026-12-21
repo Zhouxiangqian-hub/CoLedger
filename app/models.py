@@ -154,6 +154,7 @@ class Goal(Base):
     target_date = Column(Date, nullable=False)
     monthly_cents = Column(BigInteger, default=0)
     rate = Column(Numeric(5, 2), default=4.5)
+    color = Column(String(16), nullable=True)
     sort = Column(Integer, default=0)
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)

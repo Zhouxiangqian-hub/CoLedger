@@ -261,13 +261,13 @@ export function ringHTML(rows, centerLabel, centerValue, opts = {}) {
     const start = acc; acc += pct;
     const color = r.color || '#4C7DFF';
     const tip = `${r.name || ''} ${pct.toFixed(1)}%`;
-    return `<circle class="ring-seg" cx="70" cy="70" r="54" pathLength="100" fill="none" stroke="${color}" stroke-width="20" stroke-dasharray="${Math.max(0.01, pct - 0.8).toFixed(2)} 100" stroke-dashoffset="${(-start).toFixed(2)}"><title>${esc(tip)}</title></circle>`;
+    return `<circle class="ring-seg" data-ring-name="${esc(r.name || '')}" cx="70" cy="70" r="54" pathLength="100" fill="none" stroke="${color}" stroke-width="20" stroke-dasharray="${Math.max(0.01, pct - 0.8).toFixed(2)} 100" stroke-dashoffset="${(-start).toFixed(2)}"><title>${esc(tip)}</title></circle>`;
   }).join('');
   return `<div class="ring ${size}"><svg viewBox="0 0 140 140" aria-hidden="true"><circle class="ring-track" cx="70" cy="70" r="54" fill="none" stroke="#EAF0FB" stroke-width="20"/>${segs}</svg><div class="ring-c"><b class="money">${centerValue}</b><small>${esc(centerLabel)}</small></div></div>`;
 }
 export function legendHTML(rows, fmt = (v) => wan(v)) {
   if (!rows.length) return `<div class="card-note">暂无数据</div>`;
-  return rows.map(r => `<div class="legend-row"><i style="background:${r.color || '#22C7B8'}"></i><span class="n">${esc(r.name)}</span><span class="v money">${fmt(r.value_cents ?? r.value)}</span><span class="p">${Number(r.pct || 0).toFixed(0)}%</span></div>`).join('');
+  return rows.map(r => `<div class="legend-row" data-ring-name="${esc(r.name || '')}"><i style="background:${r.color || '#22C7B8'}"></i><span class="n">${esc(r.name)}</span><span class="v money">${fmt(r.value_cents ?? r.value)}</span><span class="p">${Number(r.pct || 0).toFixed(0)}%</span></div>`).join('');
 }
 export function sliceBarsHTML(rows, fmt = (v) => wan(v, { decimals: 1 })) {
   if (!rows.length) return '';
@@ -316,4 +316,31 @@ export function pageHead(leftHtml, rightHtml = '') {
 export function catListFor(meta, type) {
   if (type === '收入' || type === '报销') return meta?.income_cats || [];
   return meta?.expense_cats || [];
+}
+
+/* 环形图与图例联动：鼠标停在某个类别占比（环段或图例）时，只突出该类别 */
+function ringScope(el) {
+  return el.closest('.ring-wrap') || el.closest('.look-col') || el.closest('.card') || document;
+}
+function setRingActive(scope, name) {
+  if (!scope) return;
+  scope.querySelectorAll('.ring-seg, .legend-row').forEach(el => {
+    el.classList.toggle('is-active', !!name && el.dataset.ringName === name);
+  });
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerover', e => {
+    const seg = e.target.closest?.('.ring-seg');
+    const row = e.target.closest?.('.legend-row');
+    if (seg) setRingActive(ringScope(seg), seg.dataset.ringName || '');
+    else if (row) setRingActive(ringScope(row), row.dataset.ringName || '');
+  });
+  document.addEventListener('pointerout', e => {
+    const seg = e.target.closest?.('.ring-seg');
+    const row = e.target.closest?.('.legend-row');
+    if (!seg && !row) return;
+    const to = e.relatedTarget;
+    if (to && (to.closest?.('.ring-seg') || to.closest?.('.legend-row'))) return;
+    setRingActive(ringScope(seg || row), '');
+  });
 }
