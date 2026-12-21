@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..audit import log_audit
 from ..constants import BUILTIN_CLASSES, PERMISSION_KEYS, ROLE_DESCRIPTIONS, ROLE_LABELS, permissions_for
-from ..config import ALLOW_REGISTRATION, ALLOWED_EMAIL_DOMAINS, APP_ENV
+from ..config import ALLOW_REGISTRATION, ALLOWED_EMAIL_DOMAINS
 from ..database import get_db
 from ..deps import Ctx, get_ctx
 from ..models import Account, AssetClass, Family, Membership, User
@@ -92,8 +92,6 @@ def me(ctx: Ctx = Depends(get_ctx)):
 
 @router.get("/demo-users")
 def demo_users(db: Session = Depends(get_db)):
-    if APP_ENV=='production':
-        return {"users": [], "demo_password": ""}
     demo_emails = [
         "linchuan@coledger.local", "sumin@coledger.local", "suyue@coledger.local",
         "xiaoman@coledger.local", "zhanglv@coledger.local",

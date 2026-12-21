@@ -34,6 +34,8 @@ def _startup():
     else:
         from .seed import bootstrap_owner_if_empty
         bootstrap_owner_if_empty()
+    from .seed import ensure_demo_family
+    ensure_demo_family()
 
 
 @app.middleware('http')

@@ -22,6 +22,15 @@ function finishBoot() {
   setTimeout(() => boot?.remove(), 500);
 }
 
+function showAuthPane(pane) {
+  const isLogin = pane === 'login';
+  const loginPane = $('#loginPane'), registerPane = $('#registerPane');
+  if (loginPane) loginPane.hidden = !isLogin;
+  if (registerPane) registerPane.hidden = isLogin;
+  const focusEl = isLogin ? $('#loginEmail') : $('#regFamily');
+  if (focusEl) setTimeout(() => focusEl.focus(), 60);
+}
+
 function showLogin() {
   closeModalRoot();
   App.clearAuth();
@@ -31,7 +40,7 @@ function showLogin() {
   document.body.classList.remove('privacy');
   $('#loginForm').reset();
   $('#registerForm').reset();
-  $('#loginTabs [data-tab="login"]').click();
+  showAuthPane('login');
   hydrateIcons(document);
   loadDemoUsers();
   finishBoot();
@@ -55,9 +64,9 @@ async function loadDemoUsers() {
     ]);
     demoUsers = data.users || [];
     demoPassword = data.demo_password || '';
-    const registerTab=$('#loginTabs [data-tab=register]');
-    if(registerTab) registerTab.hidden=!setup.allow_registration;
-    if(!setup.allow_registration) $('#registerPane').hidden=true;
+    const toRegisterWrap = $('#toRegisterWrap');
+    if (toRegisterWrap) toRegisterWrap.hidden = !setup.allow_registration;
+    if (!setup.allow_registration) $('#registerPane').hidden = true;
     demoLoaded = true;
     renderDemoUsers();
   } catch (err) {
@@ -242,13 +251,9 @@ function bindStatic() {
       toast('登录状态已失效，请重新登录', 'info');
     }
   });
-  // login tabs
-  document.querySelectorAll('#loginTabs button').forEach(btn => btn.addEventListener('click', () => {
-    document.querySelectorAll('#loginTabs button').forEach(b => b.classList.toggle('on', b === btn));
-    const isLogin = btn.dataset.tab === 'login';
-    $('#loginPane').hidden = !isLogin;
-    $('#registerPane').hidden = isLogin;
-  }));
+  // login / register switches
+  $('#toRegisterBtn')?.addEventListener('click', () => showAuthPane('register'));
+  $('#toLoginBtn')?.addEventListener('click', () => showAuthPane('login'));
   $('#loginForm')?.addEventListener('submit', async e => {
     e.preventDefault();
     const btn = e.submitter || e.target.querySelector('button[type=submit]');

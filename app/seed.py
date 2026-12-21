@@ -17,6 +17,10 @@ from .models import (
 from .security import hash_password
 
 DEMO_PASSWORD = "demo1234"
+DEMO_EMAILS = (
+    "linchuan@coledger.local", "sumin@coledger.local", "suyue@coledger.local",
+    "xiaoman@coledger.local", "zhanglv@coledger.local",
+)
 QUOTE_TIME = "2026-12-17 10:54"
 NAV_TIME = "2026-12-16"
 
@@ -333,6 +337,17 @@ def seed_if_empty():
     db = SessionLocal()
     try:
         if db.query(User).count() > 0:
+            return
+        seed(db)
+    finally:
+        db.close()
+
+
+def ensure_demo_family():
+    """确保「体验示例家庭」存在（任何环境都提供演示账号），已有则跳过。"""
+    db = SessionLocal()
+    try:
+        if db.query(User).filter(User.email.in_(DEMO_EMAILS)).first():
             return
         seed(db)
     finally:
