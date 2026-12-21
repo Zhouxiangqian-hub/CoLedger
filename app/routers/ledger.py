@@ -8,7 +8,7 @@ from ..constants import ACCOUNT_TYPE_MAP, EXPENSE_CATS, INCOME_CATS, SAMPLE_BILL
 from ..deps import Ctx, get_ctx, require_perm
 from ..finance import account_hidden_from, account_visible_to, member_map, yuan_to_cents
 from ..ledger_service import ledger_view, transaction_to_dto, visible_transactions
-from ..models import Account, Budget, Transaction, User
+from ..models import Account, Budget, BudgetSetting, Transaction, User
 from ..nlp_service import parse_transaction_text, query_ledger_text
 from ..schemas import BudgetsIn, TaskUpdate, TextIn, TransactionIn, TransactionUpdate
 
@@ -214,7 +214,11 @@ def sample_bill(ctx: Ctx = Depends(require_perm("write_ledger"))):
 @router.get("/budgets")
 def get_budgets(ctx: Ctx = Depends(require_perm('manage_budgets'))):
     rows = ctx.db.query(Budget).filter(Budget.family_id == ctx.family_id).all()
-    return {"items": [{"category1": b.category1, "amount_cents": b.amount_cents} for b in rows]}
+    setting = ctx.db.query(BudgetSetting).filter(BudgetSetting.family_id == ctx.family_id).first()
+    return {
+        "total_cents": setting.total_cents if setting else 0,
+        "items": [{"category1": b.category1, "amount_cents": b.amount_cents} for b in rows],
+    }
 
 
 @router.put("/budgets")
@@ -227,10 +231,23 @@ def put_budgets(body: BudgetsIn, ctx: Ctx = Depends(require_perm("manage_budgets
         if item.category1 in seen:
             raise HTTPException(status_code=400, detail=f"预算分类重复：{item.category1}")
         seen.add(item.category1)
+    sub_cents = sum(yuan_to_cents(item.amount) for item in body.items if item.amount > 0)
+    if body.total is None:
+        total_cents = sub_cents  # 未单独设置总预算：由子项汇总
+    else:
+        total_cents = yuan_to_cents(body.total)
+        if sub_cents > total_cents:
+            raise HTTPException(status_code=400, detail="子项分摊合计不能超过总预算")
     ctx.db.query(Budget).filter(Budget.family_id == ctx.family_id).delete()
     for item in body.items:
         if item.amount > 0:
             ctx.db.add(Budget(family_id=ctx.family_id, category1=item.category1, amount_cents=yuan_to_cents(item.amount)))
-    log_audit(ctx, "budget.update", f"更新月度预算，共 {len(seen)} 个分类", "budget", "")
+    setting = ctx.db.query(BudgetSetting).filter(BudgetSetting.family_id == ctx.family_id).first()
+    if setting is None:
+        if total_cents > 0:
+            ctx.db.add(BudgetSetting(family_id=ctx.family_id, total_cents=total_cents))
+    else:
+        setting.total_cents = total_cents
+    log_audit(ctx, "budget.update", f"更新月度预算：总预算 ¥{total_cents / 100:,.0f}，{len(seen)} 个子项", "budget", "")
     ctx.db.commit()
-    return {"ok": True}
+    return {"ok": True, "total_cents": total_cents, "allocated_cents": sub_cents}

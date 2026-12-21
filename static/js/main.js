@@ -1,17 +1,18 @@
 import { API } from './api.js';
 import { App } from './store.js';
-import { toast, hydrateIcons, icon, esc, closeModal } from './ui.js';
-import { renderDashboard } from './views/dashboard.js';
-import { renderLedger, quickEntry } from './views/ledger.js';
-import { renderAssets } from './views/assets.js';
-import { renderPivot } from './views/pivot.js';
-import { renderPlan } from './views/plan.js';
-import { renderFamily } from './views/family.js';
+import { toast, hydrateIcons, icon, esc, closeModal } from './ui.js?v=20261222';
+import { renderDashboard } from './views/dashboard.js?v=20261222';
+import { renderLedger, quickEntry } from './views/ledger.js?v=20261222';
+import { renderAssets } from './views/assets.js?v=20261222';
+import { renderPivot } from './views/pivot.js?v=20261222';
+import { renderPlan } from './views/plan.js?v=20261222';
+import { renderFamily } from './views/family.js?v=20261222';
 
 App.views = { dashboard: renderDashboard, ledger: renderLedger, assets: renderAssets, pivot: renderPivot, plan: renderPlan, family: renderFamily };
 
 const SHORT = { dashboard: '全局', ledger: '记账', assets: '资产', pivot: '透视', plan: '规划', family: '家庭' };
 const $ = s => document.querySelector(s);
+const strongPassword = pw => pw.length >= 8 && /[a-z]/.test(pw) && /[A-Z]/.test(pw) && /\d/.test(pw);
 let demoUsers = [];
 let demoPassword = '';
 let demoLoaded = false;
@@ -88,7 +89,7 @@ function renderDemoUsers() {
     : '仅限受邀家庭成员登录使用。';
   if (!hasDemo) { box.innerHTML = ''; return; }
   box.innerHTML = demoUsers.map(u => `<button type="button" class="demo-user ${u.role}" data-email="${esc(u.email)}" title="${esc(u.role_description || '')}">
-    <span class="avatar" style="background:${esc(u.avatar_color || '#123D33')}">${esc((u.name || '?').slice(0, 1))}</span>
+    <span class="avatar" style="background:${esc(u.avatar_color || '#4C7DFF')}">${esc((u.name || '?').slice(0, 1))}</span>
     <div><b>${esc(u.name)}</b><small>${esc(u.role_label)}</small></div>
   </button>`).join('');
   box.querySelectorAll('.demo-user').forEach(btn => {
@@ -151,7 +152,7 @@ function fillChrome() {
   if (!user || !family) return;
   const initial = (user.name || '?').slice(0, 1);
   const famInitial = (family.name || '家').replace(/[\s·\-]/g, '').slice(0, 1) || '家';
-  const color = user.avatar_color || '#123D33';
+  const color = user.avatar_color || '#4C7DFF';
   const set = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
   set('#familyName', family.name);
   set('#familyMeta', `${family.base_currency} · ${roleLabel}`);
@@ -265,6 +266,14 @@ function bindStatic() {
   });
   $('#registerForm')?.addEventListener('submit', async e => {
     e.preventDefault();
+    const errBox = $('#regError');
+    if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
+    const password = $('#regPassword').value;
+    if (!strongPassword(password)) {
+      if (errBox) { errBox.hidden = false; errBox.textContent = '密码至少 8 位，且必须同时包含大写字母、小写字母和数字'; }
+      $('#regPassword')?.focus();
+      return;
+    }
     const btn = e.submitter || e.target.querySelector('button[type=submit]');
     if (btn) { btn.disabled = true; btn.classList.add('loading'); }
     try {
@@ -272,7 +281,7 @@ function bindStatic() {
         family_name: $('#regFamily').value.trim(),
         name: $('#regName').value.trim(),
         email: $('#regEmail').value.trim(),
-        password: $('#regPassword').value,
+        password,
       });
     } finally { if (btn) { btn.disabled = false; btn.classList.remove('loading'); } }
   });

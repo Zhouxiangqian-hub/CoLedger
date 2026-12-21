@@ -11,7 +11,7 @@ from .database import Base, SessionLocal, engine
 from .deps import Ctx
 from .finance import account_flows, holding_market_cents
 from .models import (
-    Account, AiPlan, AssetClass, AuditLog, Budget, Family, FundComponent, Goal, Holding,
+    Account, AiPlan, AssetClass, AuditLog, Budget, BudgetSetting, Family, FundComponent, Goal, Holding,
     Membership, NetWorthSnapshot, Quote, RebalanceTask, Transaction, User,
 )
 from .security import hash_password
@@ -74,11 +74,11 @@ def seed(db):
     fid = family.id
 
     people = [
-        ("林川", "linchuan@coledger.local", "owner", "#123D33"),
-        ("苏敏", "sumin@coledger.local", "admin", "#B58B4A"),
-        ("苏悦", "suyue@coledger.local", "member", "#6F8B7C"),
-        ("林小满", "xiaoman@coledger.local", "kid", "#6C5B7B"),
-        ("张律", "zhanglv@coledger.local", "advisor", "#3F5D70"),
+        ("林川", "linchuan@coledger.local", "owner", "#4C7DFF"),
+        ("苏敏", "sumin@coledger.local", "admin", "#FFB547"),
+        ("苏悦", "suyue@coledger.local", "member", "#22C7B8"),
+        ("林小满", "xiaoman@coledger.local", "kid", "#9B8CFF"),
+        ("张律", "zhanglv@coledger.local", "advisor", "#38BDF8"),
     ]
     users = {}
     for i, (name, email, role, color) in enumerate(people):
@@ -177,6 +177,7 @@ def seed(db):
     ]
     for cat, amt in budget_defs:
         db.add(Budget(family_id=fid, category1=cat, amount_cents=amt * 100))
+    db.add(BudgetSetting(family_id=fid, total_cents=40_000 * 100))
 
     # ---------- 流水 ----------
     tx_list = []
@@ -367,7 +368,7 @@ def bootstrap_owner_if_empty():
         family=Family(name=BOOTSTRAP_FAMILY_NAME or '家庭账本',base_currency='CNY',cpi_rate=2.6)
         db.add(family);db.flush()
         user=User(email=BOOTSTRAP_ADMIN_EMAIL,name=BOOTSTRAP_ADMIN_NAME,
-                  password_hash=hash_password(BOOTSTRAP_ADMIN_PASSWORD),avatar_color='#315ce6')
+                  password_hash=hash_password(BOOTSTRAP_ADMIN_PASSWORD),avatar_color='#4C7DFF')
         db.add(user);db.flush()
         membership=Membership(family_id=family.id,user_id=user.id,role='owner')
         db.add(membership);db.flush()

@@ -1,9 +1,9 @@
 import { API } from '../api.js';
 import { App } from '../store.js';
-import { dateFull, dateShort, esc, money, pct, icon, openModal, goalStatusBadge } from '../ui.js';
-import { waterfallChart } from '../charts.js';
+import { dateFull, dateShort, esc, money, pct, icon, openModal, goalStatusBadge } from '../ui.js?v=20261222';
+import { waterfallChart } from '../charts.js?v=20261222';
 
-const colors = {property:'#315ce6', investment:'#26aeaa', cash:'#ffb35b', other:'#9d92e7'};
+const colors = {property:'#4C7DFF', investment:'#22C7B8', cash:'#FFB547', other:'#9B8CFF'};
 const amount = cents => money(cents, { decimals: cents % 100 ? 2 : 0 });
 const link = (text, page) => `<button class="link-btn" data-go="${page}">${text}${icon('chevronRight')}</button>`;
 
@@ -51,11 +51,11 @@ function trendPanel(box, data) {
       axis.push(`<text x="${x}" text-anchor="${last?'end':i?'middle':'start'}" y="${H-5}">${date.slice(end-start>31536000000?0:5, end-start>31536000000?7:10).replace('-', '/')}</text>`);
     });
     plot.innerHTML = `<svg viewBox="0 0 ${width} ${H}" aria-hidden="true">
-      <defs><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#396cff" stop-opacity=".21"/><stop offset="1" stop-color="#396cff" stop-opacity=".01"/></linearGradient></defs>
+      <defs><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#4C7DFF" stop-opacity=".24"/><stop offset="1" stop-color="#4C7DFF" stop-opacity=".01"/></linearGradient></defs>
       ${axis.join('')}<path fill="url(#sea)" d="${nominal}V${H-32}H${left}Z"/>
-      <path fill="none" stroke="#2eaaa5" stroke-width="2" stroke-dasharray="5 5" d="${line('real_cents')}"/>
-      <path fill="none" stroke="#305ce5" stroke-width="3" stroke-linejoin="round" d="${nominal}"/>
-      <g id="cursor"><path stroke="#84a0ea" stroke-dasharray="3 4" d="M0 12V${H-32}"/><circle r="5" stroke="white" stroke-width="2" fill="#305ce5"/></g></svg>
+      <path class="plot-real" fill="none" stroke="#22C7B8" stroke-width="2.2" stroke-dasharray="5 5" d="${line('real_cents')}"/>
+      <path class="plot-line" fill="none" stroke="#4C7DFF" stroke-width="3" stroke-linejoin="round" d="${nominal}"/>
+      <g id="cursor"><path stroke="#9DB6FF" stroke-dasharray="3 4" d="M0 12V${H-32}"/><circle r="5.5" stroke="white" stroke-width="2.2" fill="#4C7DFF"/></g></svg>
       <input type="range" min="0" max="${xs.length-1}" value="${xs.length-1}" aria-label="逐日查看净资产记录"/><output hidden></output>`;
     const input = plot.querySelector('input'), tip = plot.querySelector('output'), cursor = plot.querySelector('g');
     function inspect(index, show=true) {
@@ -109,9 +109,9 @@ function composition(data) {
     if (total<=0 || g.value_cents<=0 || groups.some(x => x.value_cents<0)) return '';
     const part = g.value_cents / total * 100, start = sum;
     sum += part;
-    return `<circle cx="70" cy="70" r="57" pathLength="100" stroke="${colors[g.key]}" stroke-dasharray="${Math.max(.01,part-.7)} 100" stroke-dashoffset="${-start}"/>`;
+    return `<circle class="orbit-arc" cx="70" cy="70" r="57" pathLength="100" stroke="${colors[g.key]}" stroke-dasharray="${Math.max(.01,part-.7)} 100" stroke-dashoffset="${-start}"><title>${esc(g.name)} ${g.pct.toFixed(1)}% · ${amount(g.value_cents)}</title></circle>`;
   });
-  return `<div class="distribution"><div class="orbit"><svg viewBox="0 0 140 140" fill="none" stroke-width="17" aria-hidden="true"><circle cx="70" cy="70" r="57" stroke="#eef2f9"/>${arcs.join('')}</svg><div>总资产<strong>${Math.abs(total)>=1e6?(total/1e6).toFixed(1)+'万':amount(total)}</strong></div></div>
+  return `<div class="distribution"><div class="orbit"><svg viewBox="0 0 140 140" fill="none" stroke-width="17" aria-hidden="true"><circle class="orbit-track" cx="70" cy="70" r="57" stroke="#EAF0FB"/>${arcs.join('')}</svg><div>总资产<strong>${Math.abs(total)>=1e6?(total/1e6).toFixed(1)+'万':amount(total)}</strong></div></div>
     <div class="distribution-list">${groups.map(g => `<button data-group="${g.key}"><i style="background:${colors[g.key]}"></i><span>${esc(g.name)}</span><b>${amount(g.value_cents)}</b><small>${g.pct.toFixed(1)}%</small></button>`).join('')}</div></div>`;
 }
 

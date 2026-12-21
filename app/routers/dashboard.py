@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from ..config import APP_NAME, APP_VERSION, FX_LABELS, FX_RATES
 from ..constants import (
-    ACCOUNT_TYPES, ASSET_GROUP_LABELS, CLASS_LIBRARY, CURRENCY_COLORS, CURRENCY_LABELS,
+    ACCOUNT_TYPES, ASSET_GROUP_LABELS, CLASS_LIBRARY, CURRENCY_COLORS, CURRENCY_LABELS, MEMBER_COLORS,
     EXPENSE_CATS, GOAL_COLORS, HOLDING_TYPES, INCOME_CATS, ROLE_DESCRIPTIONS, ROLE_LABELS,
     SAMPLE_BILL, TRANSACTION_TYPES, permissions_for,
 )
@@ -42,7 +42,7 @@ def meta(ctx: Ctx = Depends(get_ctx)):
         "asset_group_labels": ASSET_GROUP_LABELS,
         "holding_types": HOLDING_TYPES,
         "class_library": CLASS_LIBRARY,
-        "member_colors": ["#123D33", "#B58B4A", "#6F8B7C", "#6C5B7B", "#A8442F", "#3F5D70"],
+        "member_colors": MEMBER_COLORS,
         "roles": [{"key": k, "label": v, "description": ROLE_DESCRIPTIONS[k]} for k, v in ROLE_LABELS.items()],
         "currencies": [{"code": k, "label": CURRENCY_LABELS[k], "color": CURRENCY_COLORS[k], "fx": FX_RATES[k]} for k in FX_RATES],
         "fx_labels": FX_LABELS,

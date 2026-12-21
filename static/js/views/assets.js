@@ -3,11 +3,11 @@ import { App } from '../store.js';
 import {
   esc, money, money0, wan, wanNum, pct, compact, dateShort, dateTime, icon, ringHTML, legendHTML,
   emptyState, toast, openModal, confirmDialog, hydrateIcons, setBtnLoading, pageHead,
-} from '../ui.js';
+} from '../ui.js?v=20261222';
 
 const GROUP_ORDER = ['cash', 'investment', 'property', 'other', 'liability'];
 const GROUP_LABEL = { cash: '现金及存款', investment: '投资账户', property: '房产', other: '其他资产', liability: '负债' };
-const GROUP_COLOR = { cash: '#6F8B7C', investment: '#B58B4A', property: '#123D33', other: '#C2B49A', liability: '#A8442F' };
+const GROUP_COLOR = { cash: '#FFB547', investment: '#22C7B8', property: '#4C7DFF', other: '#9B8CFF', liability: '#FF6B8B' };
 const TYPE_ICON = { bank: '卡', ewallet: '钱', cash: '现', deposit: '定', investment: '投', property: '房', other: '物', liability: '债' };
 const TYPE_CLASS = { ewallet: 'gold', investment: 'blue', property: '', other: 'gold', liability: 'red' };
 
@@ -28,7 +28,7 @@ function holdingsTableRows(items, canEdit) {
     const qLabel = h.manual ? '<span class="badge grey">手动估值</span>' : (h.quote_kind === 'nav' ? '<span class="badge gold">净值</span>' : h.quote_kind === 'realtime' ? '<span class="badge green">实时</span>' : '<span class="badge grey">快照</span>');
     return `<tr>
       <td><div class="acct"><span class="ic ${h.asset_class_key === 'bond' ? 'gold' : h.asset_class_key === 'cash' ? 'blue' : ''}">${esc((h.name || '?').slice(0, 1))}</span><div class="nm"><b>${esc(h.name)}</b><small>${h.code ? `<span class="code-pill">${esc(h.code)}</span>` : ''} ${esc(h.type_label)} · ${esc(h.account_name)}</small></div></div></td>
-      <td><span class="badge" style="background:${h.asset_class_color}18;color:${h.asset_class_color};border:1px solid ${h.asset_class_color}40">${esc(h.asset_class_name)}</span></td>
+      <td><span class="cat-tag" style="--tag:${h.asset_class_color};color:${h.asset_class_color};background:linear-gradient(135deg, ${h.asset_class_color}26, ${h.asset_class_color}0B)">${esc(h.asset_class_name)}</span></td>
       <td class="r tnum">${Number(h.quantity).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}<div class="card-note">${h.currency !== 'CNY' ? `汇率 ${h.fx_rate}` : esc(h.currency_label)}</div></td>
       <td class="r tnum">${priceLabel(h.latest_price, h.currency)}<div class="card-note">成本 ${priceLabel(h.avg_cost)}</div></td>
       <td class="r tnum"><span class="${today >= 0 ? 'hold-pos' : 'hold-neg'}">${today ? `${today > 0 ? '+' : '−'}${money(Math.abs(today), { decimals: 0 }).replace('¥', '¥')}` : '—'}</span><div class="card-note">${chg != null ? pct(chg, 2) : '—'} ${qLabel}</div></td>

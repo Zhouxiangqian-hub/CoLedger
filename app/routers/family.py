@@ -18,7 +18,7 @@ from ..security import hash_password, verify_password
 
 router = APIRouter(prefix="/api", tags=["family"])
 
-COLORS = ["#123D33", "#B58B4A", "#6F8B7C", "#6C5B7B", "#A8442F", "#3F5D70"]
+COLORS = ["#4C7DFF", "#FFB547", "#9B8CFF", "#22C7B8", "#FF7A9C", "#38BDF8"]
 
 
 @router.get("/family")

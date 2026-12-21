@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 
 from .constants import CATEGORY_ICONS, EXPENSE_CATS, INCOME_CATS
 from .finance import account_visible_to, member_map, report_amount
-from .models import Account, Budget, Transaction
+from .models import Account, Budget, BudgetSetting, Transaction
 
 
 def visible_transactions(ctx, accounts=None):
@@ -52,7 +52,7 @@ def _tx_dto(t: Transaction, accounts, users, members=None):
         "account_id": t.account_id, "account_name": acc.name if acc else "-",
         "to_account_id": t.to_account_id, "to_account_name": to_acc.name if to_acc else "",
         "member_id": t.member_id, "member_name": u.name if u else "-",
-        "member_color": (u.avatar_color if u else "#123D33") or "#123D33",
+        "member_color": (u.avatar_color if u else "#4C7DFF") or "#4C7DFF",
         "shared": bool(t.shared), "date": t.date.isoformat(), "note": t.note or "",
         "recurring": bool(t.recurring),
     }
@@ -100,6 +100,7 @@ def ledger_view(ctx, month: str | None = None, member_id: int | None = None, cat
     savings_rate = round(net / income * 100, 1) if income > 0 else 0.0
 
     budgets_rows = [] if ctx.role == "kid" else ctx.db.query(Budget).filter(Budget.family_id == ctx.family_id).all()
+    budget_setting = None if ctx.role == "kid" else ctx.db.query(BudgetSetting).filter(BudgetSetting.family_id == ctx.family_id).first()
     spent_by_cat = defaultdict(int)
     for t in month_rows:
         if t.type == "支出":
@@ -112,8 +113,20 @@ def ledger_view(ctx, month: str | None = None, member_id: int | None = None, cat
             "pct": round(spent / b.amount_cents * 100, 1) if b.amount_cents else 0.0,
         })
     budgets.sort(key=lambda x: -x["pct"])
-    budget_total = sum(b["amount_cents"] for b in budgets)
-    budget_spent = sum(b["spent_cents"] for b in budgets)
+    items_total = sum(b["amount_cents"] for b in budgets)
+    total_set = budget_setting.total_cents if budget_setting else 0
+    if total_set > 0:
+        budget_total = total_set
+        budget_spent = expense
+        budget_source = "total"
+    elif budgets:
+        budget_total = items_total
+        budget_spent = sum(b["spent_cents"] for b in budgets)
+        budget_source = "items"
+    else:
+        budget_total = 0
+        budget_spent = 0
+        budget_source = "none"
 
     # 趋势
     expense_all = [t for t in all_visible if t.type == "支出"]
@@ -125,14 +138,14 @@ def ledger_view(ctx, month: str | None = None, member_id: int | None = None, cat
         if t.type == '支出':
             by_member[t.member_id] += report_amount(t,accounts)
     share_rows = []
-    palette = ["#123D33", "#B58B4A", "#6F8B7C", "#6C5B7B", "#A8442F", "#3F5D70"]
+    palette = ["#4C7DFF", "#22C7B8", "#FFB547", "#9B8CFF", "#FF7A9C", "#38BDF8"]
     for i, m in enumerate(members):
         v = by_member.get(m["id"], 0)
         if v:
             share_rows.append({"member_id": m["id"], "name": m["name"], "value_cents": v, "color": palette[i % len(palette)]})
     archived = expense - sum(r['value_cents'] for r in share_rows)
     if archived:
-        share_rows.append({'member_id': None,'name':'历史成员','value_cents':archived,'color':'#8796ae'})
+        share_rows.append({'member_id': None,'name':'历史成员','value_cents':archived,'color':'#A9B7D0'})
     for row in share_rows:
         row['pct'] = round(row['value_cents'] / expense * 100, 1)
     share_rows.sort(key=lambda x: -x["value_cents"])
@@ -150,6 +163,7 @@ def ledger_view(ctx, month: str | None = None, member_id: int | None = None, cat
             "savings_rate_pct": savings_rate, "tx_count": len(month_rows),
             "budget_total_cents": budget_total, "budget_spent_cents": budget_spent,
             "budget_pct": round(budget_spent / budget_total * 100, 1) if budget_total else 0.0,
+            "budget_source": budget_source,
         },
         "budgets": budgets,
         "trend": trend,

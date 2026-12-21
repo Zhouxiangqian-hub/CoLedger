@@ -68,7 +68,7 @@ def member_map(db, family_id: int):
         {
             "id": m.user_id, "membership_id": m.id, "name": u.name, "email": u.email,
             "role": m.role, "role_label": ROLE_LABELS.get(m.role, m.role),
-            "avatar_color": u.avatar_color or "#123D33", "joined_at": m.joined_at.isoformat() if m.joined_at else None,
+            "avatar_color": u.avatar_color or "#4C7DFF", "joined_at": m.joined_at.isoformat() if m.joined_at else None,
         }
         for m, u in rows
     ]
@@ -124,7 +124,7 @@ def holding_dto(h: Holding, classes=None) -> dict:
         "id": h.id, "account_id": h.account_id, "name": h.name, "code": h.code or "",
         "type": h.type, "type_label": HOLDING_TYPE_MAP.get(h.type, {}).get("label", h.type),
         "asset_class_id": h.asset_class_id,
-        "asset_class_name": cls.name if cls else "", "asset_class_color": cls.color if cls else "#123D33",
+        "asset_class_name": cls.name if cls else "", "asset_class_color": cls.color if cls else "#4C7DFF",
         "asset_class_key": cls.key if cls else "",
         "quantity": num(h.quantity), "avg_cost": num(h.avg_cost), "latest_price": num(h.latest_price),
         "currency": h.currency or "CNY", "currency_label": CURRENCY_LABELS.get(h.currency, h.currency or "CNY"),
@@ -259,8 +259,8 @@ def asset_overview(ctx) -> dict:
             rows.append({"name": name, "value_cents": int(value), "pct": round(value / total * 100, 2) if total else 0.0, "color": palette[i % len(palette)]})
         return rows
 
-    cash_rows = ring_rows(cash_breakdown, sum(cash_breakdown.values()), ["#B58B4A", "#6F8B7C", "#123D33", "#93A8B8", "#C2B49A", "#6C5B7B"])
-    inv_rows = ring_rows(inv_breakdown, holdings_mv, ["#123D33", "#B58B4A", "#3F5D70", "#6F8B7C", "#6C5B7B", "#C2B49A"])
+    cash_rows = ring_rows(cash_breakdown, sum(cash_breakdown.values()), ["#FFB547", "#22C7B8", "#4C7DFF", "#38BDF8", "#9B8CFF", "#FF7A9C"])
+    inv_rows = ring_rows(inv_breakdown, holdings_mv, ["#4C7DFF", "#22C7B8", "#38BDF8", "#FFB547", "#9B8CFF", "#FF7A9C"])
     group_rows = []
     for grp in CAST_GROUPS:
         val = int(by_group.get(grp, 0))
@@ -337,7 +337,7 @@ def pivot_view(ctx) -> dict:
         hidden = account_hidden_from(a, ctx)
         if hidden:
             hidden_account_ids.add(a.id)
-        owner = members.get(a.owner_user_id, {"name": "家庭成员", "avatar_color": "#123D33"})
+        owner = members.get(a.owner_user_id, {"name": "家庭成员", "avatar_color": "#4C7DFF"})
         rate = fx_rate(a.currency)
         base_cents = int(round((a.opening_balance_cents + flows.get(a.id, 0)) * rate))
         hs = holdings_by_acc.get(a.id, [])
@@ -385,19 +385,19 @@ def pivot_view(ctx) -> dict:
                 k = labels[k]
             acc[k] += u["value_cents"]
             details[k].append({field:u[field] for field in ('name','sub','value_cents')})
-            colors.setdefault(k, color_map.get(k, "#6F8B7C") if color_map else "#6F8B7C")
+            colors.setdefault(k, color_map.get(k, "#7C93FF") if color_map else "#7C93FF")
         keys = dict.fromkeys([k for k in (order or []) if k in acc] + list(acc))
         result = [{'name':k, 'value_cents':acc[k], 'color':colors[k],
                    'items':sorted(details[k],key=lambda x:-x['value_cents'])} for k in keys]
         if hidden_units:
-            result.append({'name':hidden_label,'value_cents':hidden_total,'color':'#9daac1','private':True})
+            result.append({'name':hidden_label,'value_cents':hidden_total,'color':'#A9B7D0','private':True})
         for row in result:
             row['pct'] = round(row['value_cents']/total_assets*100,2) if total_assets else 0.0
         return result
 
     member_order = [m["name"] for m in members.values()]
     member_colors = {m["name"]: m["avatar_color"] for m in members.values()}
-    currency_colors = {CURRENCY_LABELS.get(k, k): CURRENCY_COLORS.get(k, "#6F8B7C") for k in CURRENCY_LABELS}
+    currency_colors = {CURRENCY_LABELS.get(k, k): CURRENCY_COLORS.get(k, "#7C93FF") for k in CURRENCY_LABELS}
     slices = {
         "member": aggregate("owner", member_order, member_colors, hidden_label="其他（保密）"),
         "currency": aggregate("currency", ["CNY", "HKD", "USD"], currency_colors, labels=CURRENCY_LABELS, hidden_label="保密"),
@@ -452,8 +452,8 @@ def pivot_view(ctx) -> dict:
 
     portfolio_value = sum(holding_market_cents(h) for h in visible_holdings)
     mix_total = sum(asset_mix.values()) or 1.0
-    asset_colors = {"权益": "#123D33", "债券": "#B58B4A", "现金": "#6F8B7C", "其他": "#C2B49A"}
-    asset_rows = [{"name": k, "value_cents": int(round(v * 100)), "pct": round(v / mix_total * 100, 2), "color": asset_colors.get(k, "#6C5B7B")}
+    asset_colors = {"权益": "#4C7DFF", "债券": "#FFB547", "现金": "#22C7B8", "其他": "#9B8CFF"}
+    asset_rows = [{"name": k, "value_cents": int(round(v * 100)), "pct": round(v / mix_total * 100, 2), "color": asset_colors.get(k, "#9B8CFF")}
                   for k, v in sorted(asset_mix.items(), key=lambda kv: -kv[1])]
     ind_total = sum(industry_mix.values()) or 1.0
     industries = [{"name": k, "value_cents": int(round(v * 100)), "pct": round(v / ind_total * 100, 2)} for k, v in sorted(industry_mix.items(), key=lambda kv: -kv[1])[:8]]

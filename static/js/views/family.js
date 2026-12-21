@@ -2,7 +2,7 @@ import { API } from '../api.js';
 import { App } from '../store.js';
 import {
   esc, money, dateTime, icon, emptyState, toast, openModal, confirmDialog, hydrateIcons, setBtnLoading, downloadJSON,
-} from '../ui.js';
+} from '../ui.js?v=20261222';
 
 const ROLE_BADGE = { owner: 'green', admin: 'gold', member: 'blue', kid: 'violet', advisor: 'grey' };
 const ROLE_DESC = {
@@ -21,7 +21,7 @@ function memberCard(m, canManageMembers, canManageRoles) {
   const canEdit = canManageRoles && !isOwner;
   const canRemove = canManageMembers && !isOwner && !isSelf && !(App.state.role === 'admin' && m.role === 'admin');
   return `<div class="member-card">
-    <span class="avatar" style="background:${esc(m.avatar_color || '#123D33')}">${esc((m.name || '?').slice(0, 1))}</span>
+    <span class="avatar" style="background:${esc(m.avatar_color || '#4C7DFF')}">${esc((m.name || '?').slice(0, 1))}</span>
     <div class="member-info">
       <b>${esc(m.name)} ${isSelf ? '<span class="badge grey" style="padding:0 5px;font-size:9px;margin-left:3px">我</span>' : ''}</b>
       <small>${esc(m.email)}</small>
@@ -47,8 +47,8 @@ function openMemberModal(member = null, roles = []) {
       <div class="field"><label>角色</label><select class="select" name="role">${availableRoles.map(r => `<option value="${r.key}" ${r.key === currentRole ? 'selected' : ''}>${esc(r.label)} · ${esc(r.description)}</option>`).join('')}</select></div>
     </div>
     <div class="field"><label>邮箱${isEdit ? '（不可修改）' : ''}</label><input class="input" name="email" type="email" value="${esc(member?.email || '')}" placeholder="name@example.com" ${isEdit ? 'disabled' : ''} required /></div>
-    ${isEdit ? '' : `<div class="field"><label>初始密码</label><input class="input" name="password" type="password" minlength="6" placeholder="至少 6 位，成员首次登录使用" required /><div class="form-hint">当前版本一个账号仅支持一个家庭；请使用尚未注册的新邮箱邀请成员。</div></div>`}
-    <div class="field"><label>头像颜色</label><div style="display:flex;gap:7px;flex-wrap:wrap" id="memberColors">${(App.state.meta.member_colors || ['#123D33', '#B58B4A', '#6F8B7C', '#6C5B7B', '#A8442F', '#3F5D70']).map(c => `<button type="button" class="color-dot" data-color="${c}" style="width:28px;height:28px;border-radius:50%;background:${c};border:2px solid ${(member?.avatar_color || '#123D33') === c ? 'var(--ink)' : 'transparent'}" aria-label="选择颜色 ${c}"></button>`).join('')}</div></div>
+    ${isEdit ? '' : `<div class="field"><label>初始密码</label><input class="input" name="password" type="password" minlength="8" placeholder="至少 8 位，含大小写字母和数字" required /><div class="form-hint">当前版本一个账号仅支持一个家庭；请使用尚未注册的新邮箱邀请成员。</div></div>`}
+    <div class="field"><label>头像颜色</label><div style="display:flex;gap:7px;flex-wrap:wrap" id="memberColors">${(App.state.meta.member_colors || ['#4C7DFF', '#FFB547', '#22C7B8', '#9B8CFF', '#FF6B8B', '#38BDF8']).map(c => `<button type="button" class="color-dot" data-color="${c}" style="width:28px;height:28px;border-radius:50%;background:${c};border:2px solid ${(member?.avatar_color || '#4C7DFF') === c ? 'var(--ink)' : 'transparent'}" aria-label="选择颜色 ${c}"></button>`).join('')}</div></div>
     <div class="form-hint" style="line-height:1.7">角色决定功能权限；私密账户仍严格仅归属人本人可见，管理员和户主也无法查看其他成员的私房钱明细。</div>
     <div class="form-error" id="memberError" hidden></div>`;
   openModal({
@@ -57,7 +57,7 @@ function openMemberModal(member = null, roles = []) {
     body: `<form class="form" id="memberForm">${fields}</form>`,
     footer: `<button class="btn" data-close type="button">取消</button><button class="btn primary" id="memberSaveBtn" type="button">${isEdit ? '保存修改' : '添加成员'}</button>`,
     onMount(root, api) {
-      let color = member?.avatar_color || '#123D33';
+      let color = member?.avatar_color || '#4C7DFF';
       root.querySelectorAll('.color-dot').forEach(b => b.addEventListener('click', () => {
         color = b.dataset.color;
         root.querySelectorAll('.color-dot').forEach(x => x.style.border = `2px solid ${x === b ? 'var(--ink)' : 'transparent'}`);
@@ -69,7 +69,7 @@ function openMemberModal(member = null, roles = []) {
         const name = String(fd.get('name') || '').trim(), role = fd.get('role'), email = String(fd.get('email') || '').trim(), password = String(fd.get('password') || '');
         if (!name) return showErr('请输入称呼');
         if (!isEdit && !email) return showErr('请输入邮箱');
-        if (!isEdit && password.length < 6) return showErr('初始密码至少 6 位');
+        if (!isEdit && !(password.length >= 8 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password))) return showErr('初始密码至少 8 位，且必须同时包含大写字母、小写字母和数字');
         const btn = e.currentTarget; setBtnLoading(btn, true);
         try {
           if (isEdit) await API.patch(`/api/family/members/${member.membership_id}`, { role, name, avatar_color: color });

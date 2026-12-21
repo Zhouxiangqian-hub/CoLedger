@@ -1,7 +1,8 @@
+import re
 from datetime import date
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class LoginIn(BaseModel):
@@ -9,11 +10,24 @@ class LoginIn(BaseModel):
     password: str
 
 
+def _check_strong_password(value: str) -> str:
+    if len(value) < 8:
+        raise ValueError("密码至少 8 位")
+    if not (re.search(r"[a-z]", value) and re.search(r"[A-Z]", value) and re.search(r"\d", value)):
+        raise ValueError("密码必须同时包含大写字母、小写字母和数字")
+    return value
+
+
 class RegisterIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     email: str = Field(min_length=3, max_length=160)
-    password: str = Field(min_length=6, max_length=72)
+    password: str = Field(min_length=8, max_length=72)
     family_name: str = Field(min_length=1, max_length=120)
+
+    @field_validator("password")
+    @classmethod
+    def _strong_password(cls, value: str) -> str:
+        return _check_strong_password(value)
 
 
 class FamilyUpdate(BaseModel):
@@ -24,9 +38,14 @@ class FamilyUpdate(BaseModel):
 class MemberCreate(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     email: str = Field(min_length=3, max_length=160)
-    password: str = Field(min_length=6, max_length=72)
+    password: str = Field(min_length=8, max_length=72)
     role: str = "member"
     avatar_color: Optional[str] = None
+
+    @field_validator("password")
+    @classmethod
+    def _strong_password(cls, value: str) -> str:
+        return _check_strong_password(value)
 
 
 class MemberUpdate(BaseModel):
@@ -93,7 +112,7 @@ class HoldingUpdate(BaseModel):
 
 class ClassCreate(BaseModel):
     name: str = Field(min_length=1, max_length=60)
-    color: str = "#123D33"
+    color: str = "#4C7DFF"
     expected_return: float = Field(default=5.0, ge=0, le=30)
     target_weight: float = Field(default=0, ge=0, le=100)
 
@@ -166,6 +185,7 @@ class BudgetItem(BaseModel):
 
 
 class BudgetsIn(BaseModel):
+    total: Optional[float] = Field(default=None, ge=0)
     items: list[BudgetItem]
 
 

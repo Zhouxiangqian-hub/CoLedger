@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 def _payload(user: User, membership: Membership, family: Family):
     return {
         "token": create_token(user.id, membership.family_id, membership.role),
-        "user": {"id": user.id, "name": user.name, "email": user.email, "avatar_color": user.avatar_color or "#123D33"},
+        "user": {"id": user.id, "name": user.name, "email": user.email, "avatar_color": user.avatar_color or "#4C7DFF"},
         "family": {"id": family.id, "name": family.name, "base_currency": family.base_currency, "cpi_rate": float(family.cpi_rate)},
         "role": membership.role, "role_label": ROLE_LABELS.get(membership.role, membership.role),
         "role_description": ROLE_DESCRIPTIONS.get(membership.role, ""),
@@ -50,7 +50,7 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=400, detail="该邮箱已注册，请直接登录或更换邮箱")
-    user = User(email=email, name=body.name.strip(), password_hash=hash_password(body.password), avatar_color="#123D33")
+    user = User(email=email, name=body.name.strip(), password_hash=hash_password(body.password), avatar_color="#4C7DFF")
     db.add(user)
     db.flush()
     family = Family(name=body.family_name.strip())
@@ -82,7 +82,7 @@ def me(ctx: Ctx = Depends(get_ctx)):
     db = ctx.db
     family = db.get(Family, ctx.family_id)
     return {
-        "user": {"id": ctx.user.id, "name": ctx.user.name, "email": ctx.user.email, "avatar_color": ctx.user.avatar_color or "#123D33"},
+        "user": {"id": ctx.user.id, "name": ctx.user.name, "email": ctx.user.email, "avatar_color": ctx.user.avatar_color or "#4C7DFF"},
         "family": {"id": family.id, "name": family.name, "base_currency": family.base_currency, "cpi_rate": float(family.cpi_rate)},
         "role": ctx.role, "role_label": ROLE_LABELS.get(ctx.role, ctx.role),
         "role_description": ROLE_DESCRIPTIONS.get(ctx.role, ""),
@@ -109,7 +109,7 @@ def demo_users(db: Session = Depends(get_db)):
         u, m = row
         out.append({
             "email": u.email, "name": u.name, "role": m.role, "role_label": ROLE_LABELS.get(m.role, m.role),
-            "role_description": ROLE_DESCRIPTIONS.get(m.role, ""), "avatar_color": u.avatar_color or "#123D33",
+            "role_description": ROLE_DESCRIPTIONS.get(m.role, ""), "avatar_color": u.avatar_color or "#4C7DFF",
         })
     return {"users": out, "demo_password": "demo1234"}
 

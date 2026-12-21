@@ -244,22 +244,35 @@ export function conicGradient(rows) {
     const start = acc / total * 100;
     acc += Math.max(0, num(r.value_cents ?? r.value));
     const end = acc / total * 100;
-    if (end > start) parts.push(`${r.color || '#6F8B7C'} ${start.toFixed(2)}% ${end.toFixed(2)}%`);
+    if (end > start) parts.push(`${r.color || '#22C7B8'} ${start.toFixed(2)}% ${end.toFixed(2)}%`);
   });
   return `conic-gradient(${parts.join(', ')})`;
 }
 export function ringHTML(rows, centerLabel, centerValue, opts = {}) {
   const size = opts.size === 'sm' ? 'sm' : '';
-  return `<div class="ring ${size}" style="background:${conicGradient(rows)}"><div class="ring-c"><b class="money">${centerValue}</b><small>${esc(centerLabel)}</small></div></div>`;
+  const valid = rows.map(r => ({ ...r, _v: Math.max(0, num(r.value_cents ?? r.value)) })).filter(r => r._v > 0);
+  const total = valid.reduce((s, r) => s + r._v, 0);
+  if (!total) {
+    return `<div class="ring ${size}"><svg viewBox="0 0 140 140" aria-hidden="true"><circle class="ring-track" cx="70" cy="70" r="54" fill="none" stroke="#EAF0FB" stroke-width="20"/></svg><div class="ring-c"><b class="money">${centerValue}</b><small>${esc(centerLabel)}</small></div></div>`;
+  }
+  let acc = 0;
+  const segs = valid.map(r => {
+    const pct = r._v / total * 100;
+    const start = acc; acc += pct;
+    const color = r.color || '#4C7DFF';
+    const tip = `${r.name || ''} ${pct.toFixed(1)}%`;
+    return `<circle class="ring-seg" cx="70" cy="70" r="54" pathLength="100" fill="none" stroke="${color}" stroke-width="20" stroke-dasharray="${Math.max(0.01, pct - 0.8).toFixed(2)} 100" stroke-dashoffset="${(-start).toFixed(2)}"><title>${esc(tip)}</title></circle>`;
+  }).join('');
+  return `<div class="ring ${size}"><svg viewBox="0 0 140 140" aria-hidden="true"><circle class="ring-track" cx="70" cy="70" r="54" fill="none" stroke="#EAF0FB" stroke-width="20"/>${segs}</svg><div class="ring-c"><b class="money">${centerValue}</b><small>${esc(centerLabel)}</small></div></div>`;
 }
 export function legendHTML(rows, fmt = (v) => wan(v)) {
   if (!rows.length) return `<div class="card-note">暂无数据</div>`;
-  return rows.map(r => `<div class="legend-row"><i style="background:${r.color || '#6F8B7C'}"></i><span class="n">${esc(r.name)}</span><span class="v money">${fmt(r.value_cents ?? r.value)}</span><span class="p">${Number(r.pct || 0).toFixed(0)}%</span></div>`).join('');
+  return rows.map(r => `<div class="legend-row"><i style="background:${r.color || '#22C7B8'}"></i><span class="n">${esc(r.name)}</span><span class="v money">${fmt(r.value_cents ?? r.value)}</span><span class="p">${Number(r.pct || 0).toFixed(0)}%</span></div>`).join('');
 }
 export function sliceBarsHTML(rows, fmt = (v) => wan(v, { decimals: 1 })) {
   if (!rows.length) return '';
   const max = Math.max(...rows.map(r => num(r.value_cents)), 1);
-  return rows.map(r => `<div class="slice-bar-row"><span class="nm">${esc(r.name)}</span><div class="tr"><i style="width:${Math.max(2, num(r.value_cents) / max * 100).toFixed(1)}%;background:${r.color || '#6F8B7C'}"></i></div><span class="vl money">${fmt(r.value_cents)}</span></div>`).join('');
+  return rows.map(r => `<div class="slice-bar-row"><span class="nm">${esc(r.name)}</span><div class="tr"><i style="width:${Math.max(2, num(r.value_cents) / max * 100).toFixed(1)}%;background:${r.color || '#22C7B8'}"></i></div><span class="vl money">${fmt(r.value_cents)}</span></div>`).join('');
 }
 
 export function goalStatusBadge(status) {

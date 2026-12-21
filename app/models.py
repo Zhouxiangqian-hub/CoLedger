@@ -16,7 +16,7 @@ class User(Base):
     email = Column(String(160), unique=True, nullable=False, index=True)
     name = Column(String(60), nullable=False)
     password_hash = Column(String(255), nullable=False)
-    avatar_color = Column(String(16), default="#123D33")
+    avatar_color = Column(String(16), default="#4C7DFF")
     created_at = Column(DateTime, default=utcnow)
     memberships = relationship("Membership", back_populates="user", cascade="all, delete-orphan")
 
@@ -89,13 +89,20 @@ class Budget(Base):
     amount_cents = Column(BigInteger, default=0)
 
 
+class BudgetSetting(Base):
+    __tablename__ = "budget_settings"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    family_id = Column(Integer, ForeignKey("families.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    total_cents = Column(BigInteger, default=0)
+
+
 class AssetClass(Base):
     __tablename__ = "asset_classes"
     id = Column(Integer, primary_key=True, autoincrement=True)
     family_id = Column(Integer, ForeignKey("families.id", ondelete="CASCADE"), nullable=False, index=True)
     key = Column(String(40), default="")
     name = Column(String(60), nullable=False)
-    color = Column(String(16), default="#123D33")
+    color = Column(String(16), default="#4C7DFF")
     expected_return = Column(Numeric(6, 2), default=5.0)
     target_weight = Column(Numeric(6, 2), default=0)
     builtin = Column(Boolean, default=False)

@@ -1,0 +1,182 @@
+/* Fresh palette, chart hover motion, lively category tags & budget planner UI */
+
+/* ---------- 类别标签：轻盈胶囊 + 圆点 + 悬浮微动 ---------- */
+.cat-tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 11px 4px 9px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; line-height: 1.5; letter-spacing: .01em;
+  white-space: nowrap; border: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 2px 7px -4px rgba(37, 74, 150, .28);
+  transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s ease, filter .18s ease;
+  cursor: default;
+}
+.cat-tag::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: var(--tag, #4C7DFF);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .65);
+}
+.cat-tag:hover {
+  transform: translateY(-1px) scale(1.04);
+  filter: saturate(1.15) brightness(1.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .85), 0 7px 14px -8px rgba(37, 74, 150, .45);
+}
+
+/* ---------- 折线 / 面积图 & 瀑布图 ---------- */
+.line-chart .chart-line { transition: filter .25s ease, stroke-width .2s ease; }
+.chart-box:hover .chart-line { filter: drop-shadow(0 5px 10px rgba(76, 125, 255, .24)); }
+.line-chart .chart-dot { transition: r .2s ease; }
+.line-chart .chart-hit {
+  fill: rgba(76, 125, 255, 0); stroke: rgba(76, 125, 255, 0); stroke-width: 1.5;
+  pointer-events: all; cursor: pointer;
+  transition: fill .16s ease, stroke .16s ease;
+}
+.line-chart .chart-hit:hover { fill: rgba(76, 125, 255, .16); stroke: rgba(76, 125, 255, .55); }
+.line-chart .wf-bar {
+  cursor: pointer; transform-box: fill-box; transform-origin: center bottom;
+  transition: opacity .18s ease, filter .2s ease, transform .2s cubic-bezier(.2, .8, .2, 1);
+}
+.line-chart .wf-bar:hover { opacity: 1 !important; filter: brightness(1.08) saturate(1.12); transform: scaleY(1.03) translateY(-1px); }
+.line-chart .wf-bar.is-total:hover { filter: drop-shadow(0 6px 12px rgba(76, 125, 255, .38)) brightness(1.06); }
+
+/* ---------- 首页净资产趋势交互 ---------- */
+.plot .plot-line { transition: filter .28s ease, stroke-width .2s ease; }
+.plot .plot-real { transition: filter .28s ease, opacity .2s ease; }
+.wealth-plot:hover .plot-line { filter: drop-shadow(0 4px 10px rgba(76, 125, 255, .32)); }
+.wealth-plot:hover .plot-real { filter: drop-shadow(0 3px 8px rgba(34, 199, 184, .34)); }
+.plot output { transition: opacity .16s ease, transform .16s ease; backdrop-filter: blur(6px); }
+.plot input:hover + output { opacity: 1; }
+.plot svg g#cursor { transition: transform .14s cubic-bezier(.2, .8, .2, 1); }
+.plot-key span::before { border-top-color: #4C7DFF; }
+.plot-key span + span::before { border-top-color: #22C7B8; }
+.flow u { transition: filter .2s ease, box-shadow .2s ease; }
+.flow:hover u { filter: brightness(1.08) saturate(1.1); box-shadow: 0 0 0 3px rgba(76, 125, 255, .08); }
+.flow b { transition: color .18s ease; }
+.flow:hover b { color: var(--blue); }
+
+/* ---------- 环形图 / 图例 ---------- */
+.ring {
+  transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s ease, filter .3s ease;
+  cursor: default;
+}
+.ring:hover {
+  transform: scale(1.035);
+  filter: saturate(1.08);
+  box-shadow: 0 12px 26px -12px rgba(76, 125, 255, .45);
+}
+.ring::after { transition: background .2s ease; }
+.legend-row {
+  border-radius: 8px; padding: 3px 6px; margin: -3px -6px;
+  transition: background .18s ease, transform .18s ease;
+}
+.legend-row i { transition: transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s ease; }
+.legend-row:hover { background: rgba(76, 125, 255, .07); transform: translateX(2px); }
+.legend-row:hover i { transform: translateY(-1px) scale(1.45) rotate(8deg); box-shadow: 0 2px 6px rgba(37, 74, 150, .25); }
+.legend-row:hover .v { color: var(--blue); }
+.legend-row .v, .legend-row .p { transition: color .18s ease; }
+
+/* ---------- 资产分布甜甜圈 ---------- */
+.orbit svg { transition: transform .35s cubic-bezier(.2, .8, .2, 1), filter .35s ease; }
+.orbit:hover svg { transform: rotate(-90deg) scale(1.045); filter: drop-shadow(0 8px 14px rgba(76, 125, 255, .22)); }
+.orbit .orbit-arc { transition: stroke-width .2s ease, opacity .2s ease; cursor: pointer; }
+.orbit .orbit-arc:hover { stroke-width: 21; opacity: .96; }
+.distribution-list button {
+  border-radius: 9px; padding: 5px 6px; margin: 0 -6px; width: calc(100% + 12px);
+  transition: background .18s ease, transform .18s ease, color .18s ease;
+}
+.distribution-list button:hover { background: rgba(76, 125, 255, .07); transform: translateX(3px); color: var(--blue); }
+.distribution-list button i { transition: transform .2s ease; }
+.distribution-list button:hover i { transform: scale(1.35) rotate(8deg); }
+
+/* ---------- 透视 / 横向条形 / 堆叠条 ---------- */
+.slice-bar-row {
+  border-radius: 10px; padding: 7px 6px; margin: 0 -6px; width: calc(100% + 12px);
+  transition: background .18s ease, transform .18s ease;
+}
+.slice-bar-row:hover { background: rgba(76, 125, 255, .07); transform: translateX(2px); }
+.slice-bar-row .tr, .hbar-row .tr { transition: box-shadow .2s ease; }
+.slice-bar-row .tr i, .hbar-row .tr i {
+  transition: width .55s cubic-bezier(.2, .8, .2, 1), filter .2s ease, box-shadow .2s ease;
+}
+.slice-bar-row:hover .tr i, .hbar-row:hover .tr i { filter: brightness(1.1) saturate(1.15); box-shadow: 0 0 0 2px rgba(255, 255, 255, .55) inset; }
+.hbar-row {
+  border-radius: 9px; padding: 6px 6px; margin: 0 -6px;
+  transition: background .18s ease, transform .18s ease;
+}
+.hbar-row:hover { background: rgba(76, 125, 255, .07); transform: translateX(2px); }
+.hbar-row .vl, .slice-bar-row .vl { transition: color .18s ease; }
+.hbar-row:hover .vl, .slice-bar-row:hover .vl { color: var(--blue); }
+
+/* ---------- 配置条 / 进度条 / 分布条 ---------- */
+.stack-bars { overflow: hidden; }
+.stack-bars i { transition: width .55s cubic-bezier(.2, .8, .2, 1), filter .2s ease, box-shadow .2s ease; cursor: default; }
+.stack-bars i:hover { filter: brightness(1.12) saturate(1.15); box-shadow: 0 0 0 2px rgba(255, 255, 255, .6) inset; }
+.splitbar i, .track i { transition: width .55s cubic-bezier(.2, .8, .2, 1), filter .2s ease; }
+.splitbar:hover i, .track:hover i { filter: brightness(1.08) saturate(1.08); }
+.goal-card { transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s ease, border-color .22s ease; }
+.goal-card:hover { transform: translateY(-2px); border-color: #cfdcf8; box-shadow: 0 12px 26px -18px rgba(37, 74, 150, .38); }
+.variant { transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.variant:hover { transform: translateY(-2px); box-shadow: 0 10px 22px -16px rgba(37, 74, 150, .35); }
+
+/* ---------- 月度预算（总预算 + 子项分摊） ---------- */
+.budget-total-row {
+  background: linear-gradient(135deg, #f1f6ff, #f7f9ff 60%, #f3f7ff);
+  border: 1px solid #dce7ff; border-radius: 14px; padding: 14px 16px; margin-bottom: 16px;
+}
+.budget-total-line { display: flex; align-items: center; gap: 8px; }
+.budget-total-line .input { flex: 1; font-weight: 600; }
+.budget-meter {
+  margin-top: 10px; font-size: 12.5px; font-weight: 500; line-height: 1.5;
+  padding: 8px 12px; border-radius: 9px;
+  background: rgba(76, 125, 255, .09); color: #2d55b8;
+  transition: background .2s ease, color .2s ease;
+}
+.budget-meter.ok { background: #e5faf4; color: #0e8a75; }
+.budget-meter.bad { background: #ffeef2; color: #c23e5c; }
+.budget-items-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.budget-items-head b { font-size: 13px; color: var(--ink); font-weight: 650; }
+.budget-items { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; max-height: 300px; overflow: auto; padding-right: 2px; }
+.budget-item {
+  display: grid; grid-template-columns: 1fr 150px 34px; gap: 8px; align-items: center;
+  background: #f8faff; border: 1px solid #e7eefb; border-radius: 11px; padding: 7px 10px;
+  transition: border-color .18s ease, background .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.budget-item:hover { border-color: #c9daff; background: #fff; transform: translateY(-1px); box-shadow: 0 6px 14px -12px rgba(37, 74, 150, .45); }
+.budget-item .bi-name { font-size: 13px; font-weight: 550; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budget-item .bi-input {
+  display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 9px;
+  background: #fff; border: 1px solid var(--line); border-radius: 9px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.budget-item .bi-input:focus-within { border-color: #7698fa; box-shadow: 0 0 0 3px rgba(41, 86, 214, .09); }
+.budget-item .bi-input span { color: var(--muted); font-size: 12px; }
+.budget-item .bi-input .input {
+  border: 0; box-shadow: none; padding: 0; height: auto; background: transparent;
+  text-align: right; font-weight: 600; color: var(--ink); width: 100%;
+}
+.budget-empty { text-align: center; padding: 18px; border: 1px dashed #d5e1f5; border-radius: 11px; font-size: 12.5px; color: var(--muted); }
+.budget-add { display: grid; grid-template-columns: 1fr 140px auto; gap: 8px; align-items: center; }
+@media (max-width: 560px) {
+  .budget-item { grid-template-columns: 1fr 118px 34px; }
+  .budget-add { grid-template-columns: 1fr 1fr; }
+  .budget-add .btn { grid-column: 1 / -1; }
+}
+
+/* ---------- 柔和明快的状态标签色 ---------- */
+.badge.green, .scope.all { background: #e3fbf4; color: #0e927c; }
+.badge.gold, .scope.own { background: #fff4e0; color: #c97718; }
+.badge.red { background: #ffedf1; color: #d14664; }
+.badge.blue { background: #eaf1ff; color: #3462d6; }
+.badge.violet { background: #f2ecff; color: #7757d4; }
+.badge.grey { background: #eef2f8; color: #53647f; }
+
+/* ---------- 环形图：升级为可分段悬浮的 SVG 环 ---------- */
+.ring { background: transparent !important; overflow: visible; }
+.ring::after { display: none; }
+.ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.ring .ring-seg {
+  cursor: pointer;
+  transition: stroke-width .2s cubic-bezier(.2, .8, .2, 1), opacity .2s ease, filter .2s ease;
+}
+.ring .ring-seg:hover { stroke-width: 27; filter: drop-shadow(0 4px 8px rgba(37, 74, 150, .28)); }
+.ring:hover .ring-seg:not(:hover) { opacity: .78; }
+.ring .ring-track { transition: stroke .2s ease; }

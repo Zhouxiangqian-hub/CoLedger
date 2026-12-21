@@ -102,7 +102,17 @@ ACCOUNT_TYPES = [
 ]
 ACCOUNT_TYPE_MAP = {t["key"]: t for t in ACCOUNT_TYPES}
 ASSET_GROUP_LABELS = {"cash": "现金及存款", "investment": "投资资产", "property": "房产", "other": "其他资产", "liability": "负债"}
-ASSET_GROUP_COLORS = {"property": "#123D33", "investment": "#B58B4A", "cash": "#6F8B7C", "other": "#C2B49A", "liability": "#A8442F"}
+ASSET_GROUP_COLORS = {"property": "#4C7DFF", "investment": "#22C7B8", "cash": "#FFB547", "other": "#9B8CFF", "liability": "#FF6B8B"}
+
+# 年轻、明快的图表调色板（蓝 / 青 / 橙 / 紫 / 玫红 ...）
+CHART_PALETTE = ["#4C7DFF", "#22C7B8", "#FFB547", "#9B8CFF", "#FF7A9C", "#38BDF8", "#4ED39A", "#FFD166", "#B79CFF", "#7C93FF"]
+MEMBER_COLORS = ["#4C7DFF", "#FFB547", "#9B8CFF", "#22C7B8", "#FF7A9C", "#38BDF8"]
+LEGACY_COLOR_MAP = {
+    "#123D33": "#4C7DFF", "#B58B4A": "#FFB547", "#6F8B7C": "#22C7B8", "#6C5B7B": "#9B8CFF",
+    "#A8442F": "#FF6B8B", "#3F5D70": "#38BDF8", "#C2B49A": "#9B8CFF", "#3E6B5A": "#4ED39A",
+    "#B89345": "#FFC94D", "#8B6F5A": "#FF8AA8", "#95705B": "#FFA96B", "#7FA092": "#5AD8C8",
+    "#8796ae": "#A9B7D0", "#9daac1": "#A9B7D0", "#93A8B8": "#7CD8F0",
+}
 CAST_GROUPS = ["cash", "investment", "property", "other"]
 
 HOLDING_TYPES = [
@@ -117,22 +127,22 @@ HOLDING_TYPES = [
 HOLDING_TYPE_MAP = {t["key"]: t for t in HOLDING_TYPES}
 
 BUILTIN_CLASSES = [
-    {"key": "equity", "name": "权益类", "color": "#123D33", "expected_return": 7.0, "target_weight": 45, "sort": 1},
-    {"key": "bond", "name": "固收类", "color": "#B58B4A", "expected_return": 3.5, "target_weight": 35, "sort": 2},
-    {"key": "cash", "name": "现金类", "color": "#6F8B7C", "expected_return": 1.8, "target_weight": 10, "sort": 3},
-    {"key": "alt", "name": "另类资产", "color": "#6C5B7B", "expected_return": 6.0, "target_weight": 10, "sort": 4},
+    {"key": "equity", "name": "权益类", "color": "#4C7DFF", "expected_return": 7.0, "target_weight": 45, "sort": 1},
+    {"key": "bond", "name": "固收类", "color": "#FFB547", "expected_return": 3.5, "target_weight": 35, "sort": 2},
+    {"key": "cash", "name": "现金类", "color": "#22C7B8", "expected_return": 1.8, "target_weight": 10, "sort": 3},
+    {"key": "alt", "name": "另类资产", "color": "#9B8CFF", "expected_return": 6.0, "target_weight": 10, "sort": 4},
 ]
 
 CLASS_LIBRARY = [
-    {"name": "红利低波", "color": "#3E6B5A", "expected_return": 6.0, "target_weight": 0},
-    {"name": "黄金", "color": "#B89345", "expected_return": 5.0, "target_weight": 0},
-    {"name": "海外权益", "color": "#3F5D70", "expected_return": 8.0, "target_weight": 0},
-    {"name": "REITs", "color": "#8B6F5A", "expected_return": 5.5, "target_weight": 0},
-    {"name": "可转债", "color": "#95705B", "expected_return": 4.0, "target_weight": 0},
-    {"name": "货币基金", "color": "#7FA092", "expected_return": 1.8, "target_weight": 0},
+    {"name": "红利低波", "color": "#4ED39A", "expected_return": 6.0, "target_weight": 0},
+    {"name": "黄金", "color": "#FFC94D", "expected_return": 5.0, "target_weight": 0},
+    {"name": "海外权益", "color": "#38BDF8", "expected_return": 8.0, "target_weight": 0},
+    {"name": "REITs", "color": "#FF8AA8", "expected_return": 5.5, "target_weight": 0},
+    {"name": "可转债", "color": "#FFA96B", "expected_return": 4.0, "target_weight": 0},
+    {"name": "货币基金", "color": "#5AD8C8", "expected_return": 1.8, "target_weight": 0},
 ]
 
-GOAL_COLORS = ["#123D33", "#B58B4A", "#6F8B7C", "#6C5B7B", "#A8442F"]
+GOAL_COLORS = ["#4C7DFF", "#FFB547", "#22C7B8", "#9B8CFF", "#FF7A9C"]
 
 SAMPLE_BILL = {
     "merchant": "永辉超市 · 中关村店",
@@ -146,8 +156,8 @@ SAMPLE_BILL = {
 }
 
 CURRENCY_LABELS = {"CNY": "人民币", "HKD": "港币", "USD": "美元"}
-CURRENCY_COLORS = {"CNY": "#123D33", "HKD": "#B58B4A", "USD": "#3F5D70"}
+CURRENCY_COLORS = {"CNY": "#4C7DFF", "HKD": "#FFB547", "USD": "#22C7B8"}
 LIQUIDITY_ORDER = ["高流动性", "中流动性", "低流动性"]
-LIQUIDITY_COLORS = {"高流动性": "#123D33", "中流动性": "#B58B4A", "低流动性": "#6F8B7C"}
+LIQUIDITY_COLORS = {"高流动性": "#22C7B8", "中流动性": "#4C7DFF", "低流动性": "#9B8CFF"}
 RISK_ORDER = ["低风险", "中风险", "高风险"]
-RISK_COLORS = {"低风险": "#6F8B7C", "中风险": "#B58B4A", "高风险": "#A8442F"}
+RISK_COLORS = {"低风险": "#22C7B8", "中风险": "#FFB547", "高风险": "#FF6B8B"}

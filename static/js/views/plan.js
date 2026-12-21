@@ -3,7 +3,7 @@ import { App } from '../store.js';
 import {
   esc, money, wan, wanNum, pct, compact, dateShort, dateFull, icon, ringHTML, emptyState, toast, openModal,
   confirmDialog, hydrateIcons, setBtnLoading, goalStatusBadge, pctPlain,
-} from '../ui.js';
+} from '../ui.js?v=20261222';
 
 let selectedVariant = null;
 let selectedPlanId = null;
@@ -11,7 +11,7 @@ let planData = null;
 
 function goalCard(g, canManage) {
   const p = Math.min(100, Number(g.progress_pct || 0));
-  const color = g.status === 'behind' ? 'var(--gold)' : 'var(--green)';
+  const color = g.status === 'behind' ? '#FFB547' : '#22C7B8';
   let hint = '';
   if (g.status === 'done') hint = '目标已达成。可以保留作为纪念，或新建下一个目标。';
   else if (g.status === 'behind') hint = `按当前月供还差一些：测算每月需存 <b>${money(g.needed_monthly_cents, { decimals: 0 })}</b>，已设 <b>${money(g.monthly_cents, { decimals: 0 })}</b>。可提高月供、延后日期或降低目标。`;
@@ -139,7 +139,7 @@ function openConfigModal(classes) {
       <div style="display:grid;grid-template-columns:1fr 1.2fr 78px 78px auto;gap:7px;align-items:center" id="addClassRow">
         <select class="select" id="addClassLib"><option value="">从类别库选择…</option>${library.map(l => `<option value="${esc(l.name)}">${esc(l.name)} · 预期 ${l.expected_return}%</option>`).join('')}<option value="__custom__">自定义类别…</option></select>
         <input class="input" id="addClassName" maxlength="20" placeholder="类别名称，例如：黄金" />
-        <input class="input" id="addClassColor" type="color" value="#6C5B7B" style="padding:3px" title="类别颜色" />
+        <input class="input" id="addClassColor" type="color" value="#9B8CFF" style="padding:3px" title="类别颜色" />
         <input class="input" id="addClassExp" inputmode="decimal" value="5.0" title="预期年化 %" placeholder="预期 %" />
         <button class="btn sm" id="addClassBtn" type="button">${icon('plus')} 添加</button>
       </div>
@@ -167,7 +167,7 @@ function openConfigModal(classes) {
           const key = d._tmp || d.id;
           const removed = '';
           return `<div class="class-row" data-key="${key}" style="display:grid;grid-template-columns:34px 1.2fr 78px 78px 30px;gap:7px;align-items:center;margin-bottom:6px">
-            <input type="color" data-cf="color" value="${esc(d.color || '#123D33')}" style="width:34px;height:34px;border:1px solid var(--line);border-radius:8px;padding:2px;background:#fff" title="类别颜色" />
+            <input type="color" data-cf="color" value="${esc(d.color || '#4C7DFF')}" style="width:34px;height:34px;border:1px solid var(--line);border-radius:8px;padding:2px;background:#fff" title="类别颜色" />
             <div><input class="input" data-cf="name" value="${esc(d.name)}" maxlength="20" /><div class="card-note" style="margin-top:2px">${d.builtin ? '内置类别 · 可改名不可删除' : d.isNew ? '新增 · 保存后生效' : '自定义类别'}</div></div>
             <input class="input" data-cf="expected_return" inputmode="decimal" value="${Number(d.expected_return).toFixed(1)}" title="预期年化 %" />
             <input class="input" data-cf="target_weight" inputmode="decimal" value="${Number(d.target_weight).toFixed(1)}" title="目标权重 %" />
@@ -206,7 +206,7 @@ function openConfigModal(classes) {
       libSel.addEventListener('change', () => {
         const item = library.find(l => l.name === libSel.value);
         if (item) { nm.value = item.name; col.value = item.color; exp.value = Number(item.expected_return).toFixed(1); }
-        else if (libSel.value === '__custom__') { nm.value = ''; col.value = '#6C5B7B'; exp.value = '5.0'; nm.focus(); }
+        else if (libSel.value === '__custom__') { nm.value = ''; col.value = '#9B8CFF'; exp.value = '5.0'; nm.focus(); }
       });
       root.querySelector('#addClassBtn').addEventListener('click', () => {
         clearErr();
@@ -216,7 +216,7 @@ function openConfigModal(classes) {
         const er = Number(exp.value); if (!Number.isFinite(er) || er < 0 || er > 30) return showErr('预期年化需在 0–30% 之间');
         draft.push({ id: null, _tmp: `new${Date.now()}${seq++}`, key: 'custom', name, color: col.value, expected_return: er, target_weight: 0, builtin: false, isNew: true, actual_cents: 0, _deleted: false });
         renderRows();
-        nm.value = ''; libSel.value = ''; exp.value = '5.0'; col.value = '#6C5B7B';
+        nm.value = ''; libSel.value = ''; exp.value = '5.0'; col.value = '#9B8CFF';
         nm.focus();
       });
       root.querySelector('#classSaveBtn').addEventListener('click', async e => {
@@ -421,7 +421,7 @@ export async function renderPlan(container, intent={}) {
       ${holdings.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>持仓</th><th>账户</th><th>类别</th><th class="th-r">市值</th><th class="th-r">今日盈亏</th><th class="th-r">累计收益</th><th class="th-r">占比</th></tr></thead><tbody>${holdings.map(h => `<tr>
         <td><div class="acct"><span class="ic" style="background:${h.asset_class_color}18;color:${h.asset_class_color};border-color:${h.asset_class_color}40">${esc((h.name || '?').slice(0, 1))}</span><div class="nm"><b>${esc(h.name)}</b><small>${h.code ? `<span class="code-pill">${esc(h.code)}</span>` : ''} ${esc(h.type_label)}${h.manual ? ' · 手动估值' : h.quote_kind === 'nav' ? ' · T-1 净值' : ''}</small></div></div></td>
         <td><span class="card-note">${esc(h.account_name)}</span></td>
-        <td><span class="badge" style="background:${h.asset_class_color}18;color:${h.asset_class_color};border:1px solid ${h.asset_class_color}40">${esc(h.asset_class_name)}</span></td>
+        <td><span class="cat-tag" style="--tag:${h.asset_class_color};color:${h.asset_class_color};background:linear-gradient(135deg, ${h.asset_class_color}26, ${h.asset_class_color}0B)">${esc(h.asset_class_name)}</span></td>
         <td class="r"><div class="n">${money(h.market_cents, { decimals: 0 })}</div></td>
         <td class="r tnum ${h.today_pnl_cents >= 0 ? 'hold-pos' : 'hold-neg'}">${h.today_pnl_cents ? `${h.today_pnl_cents > 0 ? '+' : '−'}${money(Math.abs(h.today_pnl_cents), { decimals: 0 })}` : '—'}<div class="card-note">${h.pct_change != null ? pct(h.pct_change, 2) : ''}</div></td>
         <td class="r tnum ${h.total_pnl_cents >= 0 ? 'hold-pos' : 'hold-neg'}">${h.total_pnl_cents >= 0 ? '+' : '−'}${money(Math.abs(h.total_pnl_cents), { decimals: 0 })}<div class="card-note">成本 ${money(h.cost_cents, { decimals: 0 })}</div></td>

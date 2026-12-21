@@ -204,8 +204,13 @@ def generate_ai_plan(ctx) -> AiPlan:
     return plan
 
 
-def plan_dto(plan: AiPlan) -> dict:
+def plan_dto(plan: AiPlan, color_map: dict | None = None) -> dict:
     variants = (plan.variants_json or {}).get("variants", [])
+    if color_map:
+        variants = [
+            {**v, "targets": [{**t, "color": color_map.get(t.get("class_id"), t.get("color"))} for t in v.get("targets", [])]}
+            for v in variants
+        ]
     return {
         "id": plan.id, "status": plan.status, "selected_key": plan.selected_key,
         "created_at": plan.created_at.isoformat() if plan.created_at else None,
@@ -270,7 +275,7 @@ def tasks_for(ctx) -> list:
     return [{
         "id": t.id, "plan_id": t.plan_id, "asset_class_id": t.asset_class_id,
         "class_name": classes.get(t.asset_class_id).name if classes.get(t.asset_class_id) else "未知类别",
-        "class_color": classes.get(t.asset_class_id).color if classes.get(t.asset_class_id) else "#123D33",
+        "class_color": classes.get(t.asset_class_id).color if classes.get(t.asset_class_id) else "#4C7DFF",
         "action": t.action, "delta_cents": t.delta_cents, "status": t.status,
         "due_date": t.due_date.isoformat() if t.due_date else None,
         "created_at": t.created_at.isoformat() if t.created_at else None,
@@ -305,7 +310,7 @@ def plan_overview(ctx) -> dict:
         "goals": goals_for(ctx), "classes": rows, "investable_cents": int(investable),
         "actual_expected_return": round(actual_exp, 2), "target_expected_return": round(target_exp, 2),
         "holdings": holdings, "latest_quote_time": latest_time,
-        "ai_plan": plan_dto(latest) if latest else None,
-        "adopted_plan": plan_dto(latest_adopted) if latest_adopted else None,
+        "ai_plan": plan_dto(latest, {c.id: c.color for c in classes}) if latest else None,
+        "adopted_plan": plan_dto(latest_adopted, {c.id: c.color for c in classes}) if latest_adopted else None,
         "tasks": tasks_for(ctx),
     }
