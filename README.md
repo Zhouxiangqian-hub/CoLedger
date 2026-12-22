@@ -41,7 +41,7 @@ cd /Users/xxz/coledger
 | **收支账本** | 手动记、说说记、批量记（一次提交 1–100 笔支出）；按月检索、按天分组、筛选、编辑删除、分类预算、消费分析、成员占比 |
 | **资产与账户** | 现金/银行/电子钱包/定期/投资/房产/其他/负债账户；账户当前余额编辑；持仓（基金、ETF、股票、银行理财等）市值 = 数量 × 价格 × 汇率；今日/累计盈亏；YTD 行情刷新；公开/私密账户 |
 | **资产透视** | 按成员、币种、流动性、风险四个切面；点击切片下钻到可见的账户/持仓；保密桶只汇总不下钻；基金底层穿透（资产大类、行业、重仓股） |
-| **理财规划** | 家庭目标 CRUD + 复利月供测算/在轨状态；实际配置 vs 目标配置；目标权重与类别编辑（内置四类可改名改参数不可删，自定义类别可从类别库添加/删除/自动重分配）；持仓收益；规则化 AI 方案（稳健/平衡/防守三套，可解释）；采纳后生成调仓任务并跟踪完成/取消 |
+| **理财规划** | 家庭目标 CRUD + 复利月供测算/在轨状态；实际配置 vs 目标配置；目标权重与类别编辑（内置四类可改名改参数不可删，自定义类别可从类别库添加/删除/自动重分配）；每个类别可添加二级子类并按类内占比拆分；配置图谱支持堆叠条形图、环形图、南丁格尔玫瑰图、对比条形图切换；持仓收益；Agent 配置分析（读取当前持仓/目标，可按需挂载 mx-data、mx-search 金融 skill 并调用工具，未配置或失败时回退本地规则模板）；采纳后生成调仓任务并跟踪完成/取消 |
 | **家庭与权限** | 成员邀请/编辑/移除、角色模型、权限矩阵、审计日志、家庭名称/CPI 设置、导出可见数据 JSON |
 
 ### 视觉与交互（Harbor）
@@ -63,7 +63,7 @@ static/ (原生 ES Modules + 手写 SVG 图表)
 app/main.py  FastAPI
         ├─ routers/  auth · dashboard · family · ledger · assets · plan
         ├─ services  finance(资产/透视) · ledger_service · nlp_service
-        │            plan_service(AI 规则方案) · quote_service(妙想) · dashboard_service
+        │            plan_service(配置方案) · agent_service(Agent) · financial_skills(金融skill) · quote_service(妙想)
         ├─ models.py SQLAlchemy 2 ORM（MySQL / SQLite 通用）
         └─ database.py  DATABASE_URL 切换存储源
 ```
@@ -72,7 +72,7 @@ app/main.py  FastAPI
 - **金额**：后端一律用整数「分」（`BigInteger`），展示层做万/亿格式化。
 - **持仓**：`市值 = 数量 × 最新价 × 汇率`；`成本 = 数量 × 平均成本`；汇率常量 `CNY=1 / HKD=0.92 / USD=7.20`。
 - **行情**：复用本地妙想 skill `~/.agents/skills/mx-data`，服务端读取 `MX_APIKEY`（不暴露给前端）；60 秒缓存、2 并发、重试；更新 `quotes` 表与持仓价格。手动估值持仓不参与刷新。没有 API Key 时仍可用内置快照与全部功能。
-- **AI**：当前是可解释的规则化配置器（非 LLM）：按类别预期收益映射到权益/固收/现金/另类风险桶，自定义类别按预期收益归桶并参与分配；生成三套目标权重、依据实际偏离与目标状态生成理由与调仓任务。接口契约已预留，可替换为真实 Agent 服务，但必须保持「只建议、人工确认、不自动交易」。
+- **配置 Agent**：可选接入任意 OpenAI-compatible Chat Completions 模型（`PLAN_AGENT_BASE_URL/API_KEY/MODEL`），通过 tool calling 挂载本地金融 skill（默认 `PLAN_AGENT_SKILLS=mx-data,mx-search`）。Agent 读取共享投资持仓、类别、目标快照后，可按需调用 `mx-data` 查行情/财务/资金、调用 `mx-search` 查研报/政策/新闻，再输出三套类别权重与理由；服务端校验权重并统一计算目标金额、调仓差额与风险等级。未配置模型时使用本地规则模板；配置了 Agent 但模型失败时按 `PLAN_AGENT_FALLBACK_RULES` 回退并明确提示。始终「只建议、人工确认、不自动交易」。
 - **审计**：记账、账户/持仓/类别/成员/预算/目标变更、AI 生成与采纳、行情刷新、家庭设置都会写入 `audit_logs`。
 
 ### 存储源切换
@@ -186,7 +186,7 @@ python3 -m app.seed --reset
 # 启动
 ./run.sh
 
-# 后端冒烟测试（SQLite 临时库，10 项）
+# 后端冒烟测试（SQLite 临时库，11 项）
 python3 -m unittest tests.test_smoke -v
 
 # 健康检查
@@ -199,20 +199,27 @@ curl http://127.0.0.1:8787/api/health
 - 环境变量：`MX_APIKEY`、`MX_DATA_SKILL_DIR`（默认 `~/.agents/skills/mx-data`）。
 - 刷新失败会保留现有数据并提示，不会把持仓清零或伪装成实时行情。
 
+### 配置 Agent（可选）
+
+- 设置 `PLAN_AGENT_API_KEY`、`PLAN_AGENT_MODEL`、`PLAN_AGENT_BASE_URL` 后，「配置方案对比」会由 Agent 读取当前持仓/目标并通过工具调用金融 skill 后生成三套建议；输出会保存模型名、分析结论、调用过的 skill 与工具结果摘要。
+- 默认挂载：`PLAN_AGENT_SKILLS=mx-data,mx-search`。`mx-data` 用 `MX_DATA_SKILL_DIR`（默认 `~/.agents/skills/mx-data`），`mx-search` 用 `MX_SEARCH_SKILL_DIR`；两者共用 `MX_APIKEY`。
+- 也可直接使用 `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `OPENAI_MODEL`。模型需支持 OpenAI tool calling；推理模型可能需要更大的 `PLAN_AGENT_MAX_TOKENS`（如 Kimi 示例：`PLAN_AGENT_BASE_URL=https://api.moonshot.cn/v1`、`PLAN_AGENT_MODEL=kimi-k2.6`、`PLAN_AGENT_MAX_TOKENS=12000`）。
+- 未配置模型时自动使用本地规则模板；配置后模型调用失败默认回退规则模板，并记录失败原因（`PLAN_AGENT_FALLBACK_RULES=1`，设为 `0` 则直接报错）。
+
 ---
 
 ## 8. 已实现边界与后续建议
 
-**已实现并验证**：MySQL 持久化与 SQLite 切换、五角色权限、同源币种核算、快捷/批量记账、首页到明细下钻、资产穿透、目标实时月供预览、过期 AI 方案拦截、部署模式保护、备份脚本；10 项 SQLite 后端测试与桌面/手机浏览器流程检查通过。
+**已实现并验证**：MySQL 持久化与 SQLite 切换、五角色权限、同源币种核算、快捷/批量记账、首页到明细下钻、资产穿透、目标实时月供预览、过期 AI 方案拦截、部署模式保护、备份脚本；11 项 SQLite 后端测试与桌面/手机浏览器流程检查通过。
 
 **当前边界**：
 
 1. 一个账号当前只加入一个家庭；添加成员需使用未注册邮箱。
 2. 说说记与问数为本地规则解析。批量记支持手动录入或载入示例小票，尚未接入 OCR。
-3. AI 方案为可解释规则引擎，不是大模型；接口契约可替换为真实 Agent。
+3. 配置方案支持可选 Agent（OpenAI-compatible 模型 + tool calling 挂载 `mx-data` / `mx-search` 金融 skill）；未配置模型或模型调用失败时使用/回退可解释规则模板。Agent 只给建议，不自动交易。
 4. 账户按原币记账，预算、流水统计、问数和概览按固定汇率折算人民币；转账需要同币种。CPI 是家庭级假设。家庭投资规划仅统计计入净资产的共享持仓。
 5. 基金穿透为演示披露数据；生产需接基金定期报告/数据商。
 6. 未做自动交易、券商下单、多端离线冲突合并、短信/推送提醒。
 7. 演示持仓的初始价格与 2026-12-17 快照对齐；实时刷新后在当前运行环境中会显示真实拉取结果。
 
-后续可优先做：真实 LLM 解析/方案、Alembic 迁移、多家庭切换、每日汇率表、交易日历与除权除息、预算周期与周期账自动生成、年度报告。
+后续可优先做：Agent 工具权限与调用配额、Alembic 迁移、多家庭切换、每日汇率表、交易日历与除权除息、预算周期与周期账自动生成、年度报告。

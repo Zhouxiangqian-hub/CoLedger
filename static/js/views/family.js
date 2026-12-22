@@ -2,7 +2,7 @@ import { API } from '../api.js';
 import { App } from '../store.js';
 import {
   esc, money, dateTime, icon, emptyState, toast, openModal, confirmDialog, hydrateIcons, setBtnLoading, downloadJSON,
-} from '../ui.js?v=20261223';
+} from '../ui.js?v=20261226';
 
 const ROLE_BADGE = { owner: 'green', admin: 'gold', member: 'blue', kid: 'violet', advisor: 'grey' };
 const ROLE_DESC = {

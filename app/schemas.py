@@ -124,9 +124,16 @@ class ClassUpdate(BaseModel):
     target_weight: Optional[float] = Field(default=None, ge=0, le=100)
 
 
+class SubclassItem(BaseModel):
+    id: Optional[int] = None
+    name: str = Field(min_length=1, max_length=60)
+    target_weight: float = Field(ge=0, le=100)
+
+
 class TargetItem(BaseModel):
     id: int
     target_weight: float = Field(ge=0, le=100)
+    subclasses: list[SubclassItem] = Field(default_factory=list)
 
 
 class TargetsIn(BaseModel):

@@ -11,7 +11,7 @@ from .database import Base, SessionLocal, engine
 from .deps import Ctx
 from .finance import account_flows, holding_market_cents
 from .models import (
-    Account, AiPlan, AssetClass, AuditLog, Budget, BudgetSetting, Family, FundComponent, Goal, Holding,
+    Account, AiPlan, AssetClass, AssetSubclass, AuditLog, Budget, BudgetSetting, Family, FundComponent, Goal, Holding,
     Membership, NetWorthSnapshot, Quote, RebalanceTask, Transaction, User,
 )
 from .security import hash_password
@@ -404,6 +404,7 @@ def main():
             db.query(Quote).delete()
             db.query(AuditLog).delete()
             db.query(Account).delete()
+            db.query(AssetSubclass).delete()
             db.query(AssetClass).delete()
             db.query(Membership).delete()
             db.query(Family).delete()

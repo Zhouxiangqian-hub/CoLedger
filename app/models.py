@@ -108,6 +108,22 @@ class AssetClass(Base):
     builtin = Column(Boolean, default=False)
     sort = Column(Integer, default=0)
     created_at = Column(DateTime, default=utcnow)
+    subclasses = relationship(
+        "AssetSubclass", back_populates="asset_class",
+        cascade="all, delete-orphan", order_by="AssetSubclass.sort, AssetSubclass.id",
+    )
+
+
+class AssetSubclass(Base):
+    __tablename__ = "asset_subclasses"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    family_id = Column(Integer, ForeignKey("families.id", ondelete="CASCADE"), nullable=False, index=True)
+    asset_class_id = Column(Integer, ForeignKey("asset_classes.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(60), nullable=False)
+    target_weight = Column(Numeric(6, 2), default=0)
+    sort = Column(Integer, default=0)
+    created_at = Column(DateTime, default=utcnow)
+    asset_class = relationship("AssetClass", back_populates="subclasses")
 
 
 class Holding(Base):

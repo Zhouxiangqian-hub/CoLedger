@@ -78,6 +78,23 @@ CREATE TABLE `asset_classes` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `asset_subclasses` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `family_id` int NOT NULL,
+  `asset_class_id` int NOT NULL,
+  `name` varchar(60) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `target_weight` decimal(6,2) DEFAULT NULL,
+  `sort` int DEFAULT NULL,
+  `created_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `ix_asset_subclasses_family_id` (`family_id`),
+  KEY `ix_asset_subclasses_asset_class_id` (`asset_class_id`),
+  CONSTRAINT `asset_subclasses_ibfk_1` FOREIGN KEY (`family_id`) REFERENCES `families` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `asset_subclasses_ibfk_2` FOREIGN KEY (`asset_class_id`) REFERENCES `asset_classes` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `audit_logs` (
   `id` int NOT NULL AUTO_INCREMENT,
   `family_id` int NOT NULL,

@@ -12,7 +12,7 @@ from ..finance import (
     account_group, account_hidden_from, account_visible_to, asset_overview, build_holdings,
     compute_account_values, fx_rate, holding_market_cents, member_map, num, pivot_view, visible_accounts, yuan_to_cents,
 )
-from ..models import Account, AiPlan, AssetClass, Holding, Membership, Quote, RebalanceTask
+from ..models import Account, AiPlan, AssetClass, AssetSubclass, Holding, Membership, Quote, RebalanceTask
 from ..quote_service import fetch_quotes, normalize_code, provider_status
 from ..schemas import AccountIn, AccountUpdate, ClassCreate, ClassUpdate, HoldingIn, HoldingUpdate, TargetsIn
 
@@ -282,6 +282,10 @@ def _class_dto(c: AssetClass):
     return {
         "id": c.id, "key": c.key, "name": c.name, "color": c.color, "builtin": bool(c.builtin),
         "expected_return": num(c.expected_return), "target_weight": num(c.target_weight), "sort": c.sort,
+        "subclasses": [
+            {"id": s.id, "name": s.name, "target_weight": num(s.target_weight), "sort": s.sort}
+            for s in sorted(c.subclasses, key=lambda x: (x.sort or 0, x.id or 0))
+        ],
     }
 
 
@@ -387,11 +391,51 @@ def update_targets(body: TargetsIn, ctx: Ctx = Depends(require_perm("manage_clas
     if abs(total - 100.0) > 0.2:
         raise HTTPException(status_code=400, detail=f"目标权重合计需为 100%，当前为 {total:.1f}%")
     by_id = {i.id: i for i in items}
+    for item in items:
+        subs = item.subclasses or []
+        names = [s.name.strip() for s in subs]
+        if any(not name for name in names):
+            raise HTTPException(status_code=400, detail="二级子类名称不能为空")
+        if len(set(names)) != len(names):
+            raise HTTPException(status_code=400, detail="同一类别下的二级子类不能重名")
+        if subs and abs(sum(s.target_weight for s in subs) - 100.0) > 0.2:
+            raise HTTPException(status_code=400, detail="同一类别下的二级子类目标占比合计需为 100%")
+    existing_subs = {
+        s.id: s for s in ctx.db.query(AssetSubclass).filter(AssetSubclass.family_id == ctx.family_id).all()
+    }
     for c in classes:
-        c.target_weight = by_id[c.id].target_weight
-    log_audit(ctx, "class.targets", "更新目标配置权重", "asset_class", "", {str(i.id): i.target_weight for i in items})
+        item = by_id[c.id]
+        c.target_weight = item.target_weight
+        keep_ids = set()
+        for idx, sub in enumerate(item.subclasses or [], start=1):
+            name = sub.name.strip()
+            if sub.id is not None:
+                row = existing_subs.get(sub.id)
+                if row is None or row.asset_class_id != c.id:
+                    raise HTTPException(status_code=400, detail="二级子类不存在或不属于当前类别")
+                row.name = name
+                row.target_weight = sub.target_weight
+                row.sort = idx
+                keep_ids.add(row.id)
+            else:
+                row = AssetSubclass(
+                    family_id=ctx.family_id, asset_class_id=c.id, name=name,
+                    target_weight=sub.target_weight, sort=idx,
+                )
+                ctx.db.add(row)
+                ctx.db.flush()
+                keep_ids.add(row.id)
+        for row in list(c.subclasses):
+            if row.id not in keep_ids:
+                ctx.db.delete(row)
+    log_audit(
+        ctx, "class.targets", "更新目标配置权重与二级子类", "asset_class", "",
+        {str(i.id): {"target_weight": i.target_weight, "subclasses": [s.model_dump() for s in i.subclasses]} for i in items},
+    )
     _supersede_generated_plans(ctx)
     ctx.db.commit()
+    ctx.db.expire_all()
+    classes = ctx.db.query(AssetClass).filter(AssetClass.family_id == ctx.family_id).order_by(AssetClass.sort, AssetClass.id).all()
     return {"ok": True, "items": [_class_dto(c) for c in classes]}
 
 

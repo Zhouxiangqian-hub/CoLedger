@@ -1,7 +1,7 @@
 import { API } from '../api.js';
 import { App } from '../store.js';
-import { dateFull, dateShort, esc, money, pct, icon, openModal, goalStatusBadge } from '../ui.js?v=20261223';
-import { waterfallChart } from '../charts.js?v=20261223';
+import { dateFull, dateShort, esc, money, pct, icon, openModal, goalStatusBadge } from '../ui.js?v=20261226';
+import { waterfallChart } from '../charts.js?v=20261226';
 
 const colors = {property:'#4C7DFF', investment:'#22C7B8', cash:'#FFB547', other:'#9B8CFF'};
 const amount = cents => money(cents, { decimals: cents % 100 ? 2 : 0 });

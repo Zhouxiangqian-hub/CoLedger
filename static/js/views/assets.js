@@ -3,7 +3,7 @@ import { App } from '../store.js';
 import {
   esc, money, money0, wan, wanNum, pct, compact, dateShort, dateTime, icon, ringHTML, legendHTML,
   emptyState, toast, openModal, confirmDialog, hydrateIcons, setBtnLoading, pageHead,
-} from '../ui.js?v=20261223';
+} from '../ui.js?v=20261226';
 
 const GROUP_ORDER = ['cash', 'investment', 'property', 'other', 'liability'];
 const GROUP_LABEL = { cash: '现金及存款', investment: '投资账户', property: '房产', other: '其他资产', liability: '负债' };
@@ -269,7 +269,7 @@ export async function renderAssets(container, intent={}) {
       <div class="tile fade-up"><div class="k">总资产</div><div class="v money">${wanNum(ov.total_assets_cents, 1)}<small>万</small></div><div class="s">${state.accounts.length} 个可见账户 · 已汇总保密资产</div></div>
     <div class="tile fade-up d1"><div class="k">总负债</div><div class="v money">${wanNum(ov.total_liabilities_cents, 1)}<small>万</small></div><div class="s">负债率 ${ov.debt_ratio_pct.toFixed(1)}% · ${ov.debt_ratio_pct < 40 ? '健康' : '需关注'}</div></div>
     <div class="tile fade-up d2"><div class="k">净资产</div><div class="v money">${wanNum(ov.net_worth_cents, 1)}<small>万</small></div><div class="s">总资产 − 总负债</div></div>
-    <div class="tile fade-up d3"><div class="k">共享投资持仓</div><div class="v money">${wanNum(ov.portfolio_value_cents, 1)}<small>万</small></div><div class="s">占总资产 ${ov.investable_ratio_pct.toFixed(1)}% · 仅计入账资产</div></div>
+    <div class="tile fade-up d3"><div class="k">投资持仓</div><div class="v money">${wanNum(ov.portfolio_value_cents, 1)}<small>万</small></div><div class="s">占总资产 ${ov.investable_ratio_pct.toFixed(1)}% · 仅计入账资产</div></div>
   </div>
   <div class="grid asset-rings">
     <article class="card ring-panel span-4 fade-up">

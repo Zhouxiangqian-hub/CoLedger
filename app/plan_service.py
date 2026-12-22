@@ -2,9 +2,11 @@ import json
 from collections import defaultdict
 from datetime import date, timedelta
 
+from .agent_service import PlanAgentError, agent_status, get_agent_settings, run_plan_agent
 from .constants import BUILTIN_CLASSES, GOAL_COLORS
+from .financial_skills import configured_skill_keys
 from .finance import build_holdings, holding_market_cents, num, yuan_to_cents
-from .models import Account, AiPlan, AssetClass, AuditLog, Goal, Holding, RebalanceTask
+from .models import Account, AiPlan, AssetClass, AssetSubclass, AuditLog, Goal, Holding, RebalanceTask
 from .timeutil import utcnow
 
 VARIANT_BASE = {
@@ -135,85 +137,231 @@ def _actual_by_class(ctx):
     return classes, actual, investable
 
 
+def _yuan(cents) -> float:
+    return round((int(cents or 0)) / 100, 2)
+
+
+def _expected_return(classes, weights):
+    return round(sum(float(weights.get(c.id, weights.get(str(c.id), 0)) or 0) / 100 * num(c.expected_return) for c in classes), 2)
+
+
+def _build_variant(classes, actual, investable, *, key, name, tone, weights, rationale,
+                   source="rules") -> dict:
+    target_rows = []
+    exp_return = 0.0
+    equity_weight = 0.0
+    for c in classes:
+        w = round(float(weights.get(c.id, weights.get(str(c.id), 0)) or 0), 2)
+        if w < 0:
+            w = 0.0
+        actual_c = actual.get(c.id, 0)
+        target_c = int(round(investable * w / 100))
+        delta = target_c - actual_c
+        target_rows.append({
+            "class_id": c.id, "name": c.name, "color": c.color, "builtin": bool(c.builtin),
+            "weight": w, "target_cents": target_c, "actual_cents": actual_c,
+            "actual_weight": round(actual_c / investable * 100, 2) if investable else 0.0,
+            "delta_cents": delta, "action": "buy" if delta > 10000 else ("sell" if delta < -10000 else "hold"),
+        })
+        exp_return += w / 100 * num(c.expected_return)
+        if _class_bucket(c) == "equity":
+            equity_weight += w
+    if equity_weight >= 60:
+        risk_label = "进取"
+    elif equity_weight >= 40:
+        risk_label = "平衡"
+    else:
+        risk_label = "稳健"
+    return {
+        "key": key, "name": name, "tone": tone, "risk_label": risk_label,
+        "expected_return": round(exp_return, 2), "equity_weight": round(equity_weight, 1),
+        "targets": target_rows, "rationale": rationale, "source": source,
+    }
+
+
+def _rule_rationale(classes, actual, investable, variant, goals) -> list[str]:
+    target_rows = variant["targets"]
+    equity_weight = variant["equity_weight"]
+    rationale = [f"当前组合权益类实际占比 {(actual.get(next((c.id for c in classes if c.builtin and c.key == 'equity'), -1), 0) / investable * 100) if investable else 0:.0f}%，目标为 {equity_weight:.0f}%。"]
+    over = sorted(target_rows, key=lambda r: r["actual_weight"] - r["weight"], reverse=True)
+    over_rows = [r for r in over if r["actual_weight"] - r["weight"] > 3]
+    under_rows = sorted(target_rows, key=lambda r: r["actual_weight"] - r["weight"])
+    under_rows = [r for r in under_rows if r["weight"] - r["actual_weight"] > 3]
+    if over_rows:
+        rationale.append("需要降低：" + "、".join(f"{r['name']}（超配 {r['actual_weight'] - r['weight']:.1f}%）" for r in over_rows[:3]) + "。")
+    if under_rows:
+        rationale.append("优先补齐：" + "、".join(f"{r['name']}（低配 {r['weight'] - r['actual_weight']:.1f}%）" for r in under_rows[:3]) + "。")
+    behind = [g for g in goals if g["status"] == "behind"]
+    if behind:
+        rationale.append(f"{len(behind)} 个目标当前落后，建议优先补足现金与固收仓位，避免在目标临近时被迫卖出权益。")
+    else:
+        rationale.append("现有目标整体在轨，可在风险预算内保持长期配置，不追涨杀跌。")
+    rationale.append("所有交易均需人工确认；系统只生成调仓清单，不会自动下单。")
+    return rationale
+
+
 def _generate_variants(ctx, classes, actual, investable):
     goals = goals_for(ctx)
     variants = []
     for key, cfg in VARIANT_BASE.items():
-        targets = _build_targets(classes, cfg["buckets"])
-        target_rows = []
-        exp_return = 0.0
-        equity_weight = 0.0
-        for c in classes:
-            w = targets.get(c.id, 0.0)
-            actual_c = actual.get(c.id, 0)
-            target_c = int(round(investable * w / 100))
-            delta = target_c - actual_c
-            target_rows.append({
-                "class_id": c.id, "name": c.name, "color": c.color, "builtin": bool(c.builtin),
-                "weight": w, "target_cents": target_c, "actual_cents": actual_c,
-                "actual_weight": round(actual_c / investable * 100, 2) if investable else 0.0,
-                "delta_cents": delta, "action": "buy" if delta > 10000 else ("sell" if delta < -10000 else "hold"),
-            })
-            exp_return += w / 100 * num(c.expected_return)
-            if _class_bucket(c) == "equity":
-                equity_weight += w
-        if equity_weight >= 60:
-            risk_label = "进取"
-        elif equity_weight >= 40:
-            risk_label = "平衡"
-        else:
-            risk_label = "稳健"
-        over = sorted(target_rows, key=lambda r: r["actual_weight"] - r["weight"], reverse=True)
-        over_rows = [r for r in over if r["actual_weight"] - r["weight"] > 3]
-        under_rows = sorted(target_rows, key=lambda r: r["actual_weight"] - r["weight"])
-        under_rows = [r for r in under_rows if r["weight"] - r["actual_weight"] > 3]
-        rationale = []
-        rationale.append(f"当前组合权益类实际占比 {(actual.get(next((c.id for c in classes if c.builtin and c.key == 'equity'), -1), 0) / investable * 100) if investable else 0:.0f}%，目标为 {equity_weight:.0f}%。")
-        if over_rows:
-            rationale.append("需要降低：" + "、".join(f"{r['name']}（超配 {r['actual_weight'] - r['weight']:.1f}%）" for r in over_rows[:3]) + "。")
-        if under_rows:
-            rationale.append("优先补齐：" + "、".join(f"{r['name']}（低配 {r['weight'] - r['actual_weight']:.1f}%）" for r in under_rows[:3]) + "。")
-        behind = [g for g in goals if g["status"] == "behind"]
-        if behind:
-            rationale.append(f"{len(behind)} 个目标当前落后，建议优先补足现金与固收仓位，避免在目标临近时被迫卖出权益。")
-        else:
-            rationale.append("现有目标整体在轨，可在风险预算内保持长期配置，不追涨杀跌。")
-        rationale.append("所有交易均需人工确认；系统只生成调仓清单，不会自动下单。")
-        variants.append({
-            "key": key, "name": cfg["name"], "tone": cfg["tone"], "risk_label": risk_label,
-            "expected_return": round(exp_return, 2), "equity_weight": round(equity_weight, 1),
-            "targets": target_rows, "rationale": rationale,
-        })
+        raw_targets = _build_targets(classes, cfg["buckets"])
+        weights = {str(cid): w for cid, w in raw_targets.items()}
+        variant = _build_variant(
+            classes, actual, investable, key=key, name=cfg["name"], tone=cfg["tone"],
+            weights=weights, rationale=[], source="rules",
+        )
+        variant["rationale"] = _rule_rationale(classes, actual, investable, variant, goals)
+        variants.append(variant)
     return variants
+
+
+def _agent_snapshot(ctx, classes, actual, investable) -> dict:
+    goals = goals_for(ctx)
+    class_rows = []
+    actual_exp = 0.0
+    target_exp = 0.0
+    for c in classes:
+        a = actual.get(c.id, 0)
+        w = num(c.target_weight)
+        actual_weight = round(a / investable * 100, 2) if investable else 0.0
+        class_rows.append({
+            "id": c.id, "name": c.name, "key": c.key, "builtin": bool(c.builtin),
+            "expected_return_pct": num(c.expected_return),
+            "target_weight_pct": w, "actual_weight_pct": actual_weight,
+            "actual_amount_yuan": _yuan(a), "target_amount_yuan": _yuan(round(investable * w / 100)),
+        })
+        if investable:
+            actual_exp += actual_weight / 100 * num(c.expected_return)
+            target_exp += w / 100 * num(c.expected_return)
+    subs = (ctx.db.query(AssetSubclass).filter(AssetSubclass.family_id == ctx.family_id)
+            .order_by(AssetSubclass.asset_class_id, AssetSubclass.sort, AssetSubclass.id).all())
+    class_by_id = {c.id: c for c in classes}
+    sub_by_class: dict[int, list] = defaultdict(list)
+    for s in subs:
+        parent = class_by_id.get(s.asset_class_id)
+        parent_weight = num(parent.target_weight) if parent else 0
+        sub_by_class[s.asset_class_id].append({
+            "name": s.name, "target_weight_within_class_pct": num(s.target_weight),
+            "target_weight_global_pct": round(num(s.target_weight) * parent_weight / 100, 2),
+        })
+    for row in class_rows:
+        row["subclasses"] = sub_by_class.get(row["id"], [])
+    holdings = []
+    for h in build_holdings(ctx, shared_portfolio=True):
+        holdings.append({
+            "name": h["name"], "code": h["code"], "type": h["type_label"],
+            "class": h["asset_class_name"], "currency": h["currency"],
+            "market_amount_yuan": _yuan(h["market_cents"]), "weight_pct": h["weight_pct"],
+            "today_pnl_yuan": _yuan(h["today_pnl_cents"]), "total_pnl_yuan": _yuan(h["total_pnl_cents"]),
+            "manual_valuation": bool(h["manual"]), "quote_time": h["quote_time"],
+            "quote_kind": h["quote_kind"], "industry": h["industry"],
+        })
+    goal_rows = [{
+        "name": g["name"], "status": g["status_label"],
+        "target_amount_yuan": _yuan(g["target_cents"]), "saved_amount_yuan": _yuan(g["saved_cents"]),
+        "gap_amount_yuan": _yuan(g["gap_cents"]), "progress_pct": g["progress_pct"],
+        "target_date": g["target_date"], "months_left": g["months_left"],
+        "planned_monthly_yuan": _yuan(g["monthly_cents"]), "needed_monthly_yuan": _yuan(g["needed_monthly_cents"]),
+        "assumed_annual_return_pct": g["rate"],
+    } for g in goals]
+    return {
+        "today": date.today().isoformat(),
+        "investable_amount_yuan": _yuan(investable),
+        "actual_expected_return_pct": round(actual_exp, 2),
+        "target_expected_return_pct": round(target_exp, 2),
+        "classes": class_rows,
+        "holdings": holdings,
+        "goals": goal_rows,
+    }
+
+
+def _generate_agent_variants(classes, actual, investable, agent_result) -> list[dict]:
+    variants = []
+    for raw in agent_result["variants"]:
+        variant = _build_variant(
+            classes, actual, investable,
+            key=raw["key"], name=raw["name"], tone=raw.get("tone") or "",
+            weights=raw.get("weights") or {}, rationale=raw.get("rationale") or [],
+            source="agent",
+        )
+        variants.append(variant)
+    return variants
+
+
+def _agent_meta(agent_result: dict, configured_skills: list[str]) -> dict:
+    return {
+        "engine": "agent",
+        "model": agent_result.get("model", ""),
+        "analysis": agent_result.get("analysis", ""),
+        "risks": agent_result.get("risks", []),
+        "disclaimer": agent_result.get("disclaimer", ""),
+        "skills_used": agent_result.get("skills_used", []),
+        "skills_configured": configured_skills,
+        "tool_calls": agent_result.get("tool_calls", []),
+        "elapsed_ms": agent_result.get("elapsed_ms", 0),
+    }
 
 
 def generate_ai_plan(ctx) -> AiPlan:
     classes, actual, investable = _actual_by_class(ctx)
     if investable <= 0:
         raise ValueError("当前没有可投资持仓，无法生成配置方案")
-    variants = _generate_variants(ctx, classes, actual, investable)
+    settings = get_agent_settings()
+    snapshot = None
+    recommended = "balanced"
+    if settings.configured:
+        try:
+            snapshot = _agent_snapshot(ctx, classes, actual, investable)
+            agent_result = run_plan_agent(snapshot, settings)
+            variants = _generate_agent_variants(classes, actual, investable, agent_result)
+            recommended = agent_result.get("recommended") or "balanced"
+            meta = _agent_meta(agent_result, configured_skill_keys())
+        except Exception as exc:  # noqa
+            if not settings.fallback_rules:
+                msg = str(exc)[:260] if isinstance(exc, PlanAgentError) else f"Agent 生成失败：{str(exc)[:220]}"
+                raise ValueError(msg)
+            variants = _generate_variants(ctx, classes, actual, investable)
+            meta = {
+                "engine": "rules_fallback", "model": settings.model,
+                "analysis": "", "risks": [], "disclaimer": "Agent 暂时不可用，已回退本地规则测算。",
+                "skills_used": [], "skills_configured": configured_skill_keys(), "tool_calls": [],
+                "fallback_error": str(exc)[:320] if isinstance(exc, PlanAgentError) else f"{type(exc).__name__}: {str(exc)[:260]}",
+            }
+    else:
+        variants = _generate_variants(ctx, classes, actual, investable)
+        meta = {
+            "engine": "rules", "model": "", "analysis": "", "risks": [],
+            "disclaimer": "当前未配置 Agent 模型，使用本地规则测算。",
+            "skills_used": [], "skills_configured": configured_skill_keys(), "tool_calls": [],
+        }
+    if snapshot is None:
+        snapshot = _agent_snapshot(ctx, classes, actual, investable)
     context = {
         "generated_at": utcnow().isoformat(),
         "investable_cents": investable,
         "actual_weights": {str(c.id): round(actual.get(c.id, 0) / investable * 100, 2) for c in classes},
         "classes": [{"id": c.id, "name": c.name, "expected_return": num(c.expected_return), "target_weight": num(c.target_weight)} for c in classes],
         "goals": goals_for(ctx),
+        "engine": meta["engine"],
     }
     ctx.db.query(AiPlan).filter(AiPlan.family_id == ctx.family_id, AiPlan.status == "generated").update({"status": "superseded"})
     plan = AiPlan(
         family_id=ctx.family_id, created_by=ctx.user.id, context_json=context,
-        variants_json={"variants": variants}, selected_key="balanced", status="generated",
+        variants_json={"variants": variants, "meta": meta}, selected_key=recommended, status="generated",
     )
     ctx.db.add(plan)
     ctx.db.flush()
+    engine_label = {"agent": "Agent 分析", "rules": "本地规则", "rules_fallback": "Agent 失败回退本地规则"}.get(meta["engine"], meta["engine"])
     ctx.db.add(AuditLog(family_id=ctx.family_id, actor_id=ctx.user.id, actor_name=ctx.user.name, action="ai.generate",
-                        target_type="ai_plan", target_id=str(plan.id), summary="生成 3 套 AI 配置方案（待人工确认）"))
+                        target_type="ai_plan", target_id=str(plan.id), summary=f"生成 3 套配置方案（{engine_label}，待人工确认）"))
     ctx.db.commit()
     return plan
 
 
 def plan_dto(plan: AiPlan, color_map: dict | None = None) -> dict:
-    variants = (plan.variants_json or {}).get("variants", [])
+    payload = plan.variants_json or {}
+    variants = payload.get("variants", [])
+    meta = payload.get("meta") or {}
     if color_map:
         variants = [
             {**v, "targets": [{**t, "color": color_map.get(t.get("class_id"), t.get("color"))} for t in v.get("targets", [])]}
@@ -223,6 +371,15 @@ def plan_dto(plan: AiPlan, color_map: dict | None = None) -> dict:
         "id": plan.id, "status": plan.status, "selected_key": plan.selected_key,
         "created_at": plan.created_at.isoformat() if plan.created_at else None,
         "adopted_at": plan.adopted_at.isoformat() if plan.adopted_at else None,
+        "engine": meta.get("engine") or "rules",
+        "model": meta.get("model") or "",
+        "analysis": meta.get("analysis") or "",
+        "risks": meta.get("risks") or [],
+        "disclaimer": meta.get("disclaimer") or "",
+        "skills_used": meta.get("skills_used") or [],
+        "skill_evidence": meta.get("tool_calls") or [],
+        "fallback_error": meta.get("fallback_error") or "",
+        "elapsed_ms": meta.get("elapsed_ms") or 0,
         "variants": variants,
     }
 
@@ -294,6 +451,12 @@ def tasks_for(ctx) -> list:
 def plan_overview(ctx) -> dict:
     db, fid = ctx.db, ctx.family_id
     classes, actual, investable = _actual_by_class(ctx)
+    sub_by_class = defaultdict(list)
+    for s in (db.query(AssetSubclass).filter(AssetSubclass.family_id == fid)
+              .order_by(AssetSubclass.asset_class_id, AssetSubclass.sort, AssetSubclass.id).all()):
+        sub_by_class[s.asset_class_id].append({
+            "id": s.id, "name": s.name, "target_weight": num(s.target_weight), "sort": s.sort,
+        })
     rows = []
     actual_exp = 0.0
     target_exp = 0.0
@@ -306,6 +469,7 @@ def plan_overview(ctx) -> dict:
             "expected_return": num(c.expected_return), "target_weight": w,
             "actual_cents": int(a), "actual_weight": round(a / investable * 100, 2) if investable else 0.0,
             "target_cents": tgt, "delta_cents": tgt - int(a),
+            "subclasses": sub_by_class.get(c.id, []),
         })
         if investable:
             actual_exp += a / investable * 100 * num(c.expected_return) / 100
@@ -321,4 +485,5 @@ def plan_overview(ctx) -> dict:
         "ai_plan": plan_dto(latest, {c.id: c.color for c in classes}) if latest else None,
         "adopted_plan": plan_dto(latest_adopted, {c.id: c.color for c in classes}) if latest_adopted else None,
         "tasks": tasks_for(ctx),
+        "agent": agent_status(),
     }

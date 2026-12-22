@@ -203,6 +203,108 @@ class CoLedgerSmokeTest(unittest.TestCase):
         self.assertEqual(dashboard['month_summary']['expense_cents'],ledger['trend']['total_cents'])
         self.assertEqual(ledger['share']['total_cents'],ledger['trend']['total_cents'])
 
+    def test_11_allocation_subclasses(self):
+        from copy import deepcopy
+        overview = self.client.get('/api/plan/overview', headers=self.owner).json()
+        classes = overview['classes']
+        base_items = [
+            {'id': c['id'], 'target_weight': c['target_weight'],
+             'subclasses': [{'id': s['id'], 'name': s['name'], 'target_weight': s['target_weight']} for s in c.get('subclasses', [])]}
+            for c in classes
+        ]
+        first = classes[0]
+        bad = deepcopy(base_items)
+        bad[0]['subclasses'] = [
+            {'name': 'A股', 'target_weight': 60}, {'name': '港股', 'target_weight': 30},
+        ]
+        r = self.client.put('/api/asset-classes/targets', headers=self.owner, json={'items': bad})
+        self.assertEqual(r.status_code, 400, r.text)
+        good = deepcopy(base_items)
+        good[0]['subclasses'] = [
+            {'name': 'A股', 'target_weight': 60}, {'name': '港股', 'target_weight': 40},
+        ]
+        r = self.client.put('/api/asset-classes/targets', headers=self.owner, json={'items': good})
+        self.assertEqual(r.status_code, 200, r.text)
+        rows = self.client.get('/api/plan/overview', headers=self.owner).json()['classes']
+        row = next(c for c in rows if c['id'] == first['id'])
+        self.assertEqual([(s['name'], s['target_weight']) for s in row['subclasses']], [('A股', 60.0), ('港股', 40.0)])
+        saved = row['subclasses'][0]
+        good[0]['subclasses'] = [{'id': saved['id'], 'name': 'A股核心', 'target_weight': 100}]
+        r = self.client.put('/api/asset-classes/targets', headers=self.owner, json={'items': good})
+        self.assertEqual(r.status_code, 200, r.text)
+        classes_api = self.client.get('/api/asset-classes', headers=self.owner).json()['items']
+        cls_row = next(c for c in classes_api if c['id'] == first['id'])
+        self.assertEqual([(s['id'], s['name'], s['target_weight']) for s in cls_row['subclasses']], [(saved['id'], 'A股核心', 100.0)])
+        restore = deepcopy(base_items)
+        r = self.client.put('/api/asset-classes/targets', headers=self.owner, json={'items': restore})
+        self.assertEqual(r.status_code, 200, r.text)
+
+
+    def test_12_plan_agent_tools_and_fallback(self):
+        import json
+        from unittest.mock import patch
+        from app.agent_service import PlanAgentError
+
+        data = self.client.get('/api/plan/overview', headers=self.owner).json()
+        agent = data['agent']
+        self.assertIn('mx-data', agent['configured_skills'])
+        classes = data['classes']
+        ids = [str(c['id']) for c in classes]
+
+        def weights(equity, bond, cash, alt):
+            return {ids[0]: equity, ids[1]: bond, ids[2]: cash, ids[3]: alt}
+
+        raw = {
+            'analysis': '当前权益超配，建议结合目标进度逐步回到目标区间。',
+            'recommended': 'balanced',
+            'variants': [
+                {'key': 'steady', 'name': '稳健版', 'tone': '控制波动', 'rationale': ['降低权益'],
+                 'weights': weights(45, 35, 10, 10)},
+                {'key': 'balanced', 'name': '平衡版', 'tone': '兼顾增长', 'rationale': ['逐步再平衡'],
+                 'weights': weights(55, 30, 10, 5)},
+                {'key': 'defensive', 'name': '防守版', 'tone': '保护目标', 'rationale': ['提高固收'],
+                 'weights': weights(30, 45, 15, 10)},
+            ],
+            'risks': ['模型建议依赖输入数据'],
+            'disclaimer': '仅供人工确认',
+        }
+        tool_msg = {'role': 'assistant', 'content': '', 'tool_calls': [{
+            'id': 'call_1', 'type': 'function',
+            'function': {'name': 'query_market_data', 'arguments': json.dumps({'query': '沪深300ETF 510300.SH 最新价'})},
+        }]}
+        final_msg = {'role': 'assistant', 'content': json.dumps(raw, ensure_ascii=False)}
+        env = {
+            'PLAN_AGENT_API_KEY': 'test-key', 'PLAN_AGENT_MODEL': 'mock-model',
+            'PLAN_AGENT_BASE_URL': 'https://example.invalid/v1', 'PLAN_AGENT_MAX_ROUNDS': '2',
+        }
+        with patch.dict(os.environ, env, clear=False):
+            with patch('app.agent_service.chat_completion', side_effect=[tool_msg, final_msg]) as chat, \
+                 patch('app.agent_service.execute_skill_tool', return_value={'ok': True, 'content': 'mock quote'}) as skill:
+                r = self.client.post('/api/plan/ai/generate', headers=self.owner)
+                self.assertEqual(r.status_code, 200, r.text)
+                plan = r.json()['ai_plan']
+                self.assertEqual(plan['engine'], 'agent')
+                self.assertEqual(plan['model'], 'mock-model')
+                self.assertEqual(plan['skills_used'], ['mx-data'])
+                self.assertEqual(len(plan['skill_evidence']), 1)
+                self.assertEqual(plan['selected_key'], 'balanced')
+                self.assertIn('当前权益超配', plan['analysis'])
+                self.assertEqual({v['key'] for v in plan['variants']}, {'steady', 'balanced', 'defensive'})
+                self.assertEqual(chat.call_count, 2)
+                skill.assert_called_once_with('query_market_data', '沪深300ETF 510300.SH 最新价')
+            with patch('app.agent_service.chat_completion', side_effect=PlanAgentError('mock outage')):
+                r = self.client.post('/api/plan/ai/generate', headers=self.owner)
+                self.assertEqual(r.status_code, 200, r.text)
+                plan = r.json()['ai_plan']
+                self.assertEqual(plan['engine'], 'rules_fallback')
+                self.assertIn('mock outage', plan['fallback_error'])
+                self.assertEqual(len(plan['variants']), 3)
+            with patch.dict(os.environ, {'PLAN_AGENT_FALLBACK_RULES': '0'}, clear=False), \
+                 patch('app.agent_service.chat_completion', side_effect=PlanAgentError('mock outage')):
+                r = self.client.post('/api/plan/ai/generate', headers=self.owner)
+                self.assertEqual(r.status_code, 400, r.text)
+                self.assertIn('mock outage', r.json()['detail'])
+
 
 if __name__ == "__main__":
     unittest.main()

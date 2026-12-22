@@ -148,3 +148,39 @@ export function waterfallChart(items = []) {
   });
   return `<div class="chart-box"><svg class="line-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="财富增长瀑布">${grid}${conns}${bars}${labels}</svg></div>`;
 }
+
+/**
+ * 南丁格尔玫瑰图：等角扇区，半径按数值平方根映射，使扇区面积与占比近似成正比。
+ * rows: [{ name, value, color }]
+ */
+export function roseChart(rows = [], opts = {}) {
+  const W = 360, H = 288, cx = 180, cy = 144, R = 112, r0 = 12;
+  const valid = rows.map(r => ({ ...r, _v: Math.max(0, Number(r.value) || 0) }))
+    .filter(r => r._v > 0).sort((a, b) => b._v - a._v);
+  if (!valid.length) {
+    return `<div class="empty" style="padding:34px 0"><b>暂无配置数据</b><p>添加目标权重后，这里会显示玫瑰图。</p></div>`;
+  }
+  const total = valid.reduce((s, r) => s + r._v, 0);
+  const max = Math.max(...valid.map(r => r._v), 1);
+  const n = valid.length;
+  const step = (Math.PI * 2) / n;
+  const gap = Math.min(step * 0.08, 0.035);
+  let paths = '';
+  valid.forEach((r, i) => {
+    const a0 = -Math.PI / 2 + i * step + gap / 2;
+    const a1 = -Math.PI / 2 + (i + 1) * step - gap / 2;
+    const rr = r0 + (R - r0) * Math.sqrt(r._v / max);
+    const large = a1 - a0 > Math.PI ? 1 : 0;
+    const p = (rad, ang) => [cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)];
+    const [x0, y0] = p(r0, a0), [x1, y1] = p(rr, a0), [x2, y2] = p(rr, a1), [x3, y3] = p(r0, a1);
+    const d = `M${x0.toFixed(2)},${y0.toFixed(2)} L${x1.toFixed(2)},${y1.toFixed(2)} A${rr.toFixed(2)},${rr.toFixed(2)} 0 ${large} 1 ${x2.toFixed(2)},${y2.toFixed(2)} L${x3.toFixed(2)},${y3.toFixed(2)} A${r0},${r0} 0 ${large} 0 ${x0.toFixed(2)},${y0.toFixed(2)} Z`;
+    const pct = total ? r._v / total * 100 : 0;
+    paths += `<path class="rose-seg" d="${d}" fill="${r.color || '#4C7DFF'}" tabindex="0" role="img" aria-label="${escAttr(r.name || '')} ${pct.toFixed(1)}%"><title>${escAttr(r.name || '')} ${pct.toFixed(1)}%</title></path>`;
+  });
+  let rings = '';
+  [0.33, 0.66, 1].forEach(t => {
+    const rad = r0 + (R - r0) * t;
+    rings += `<circle cx="${cx}" cy="${cy}" r="${rad.toFixed(1)}" fill="none" stroke="#E3EAF6" stroke-width="1" stroke-dasharray="2 5"/>`;
+  });
+  return `<div class="chart-box rose-box"><svg class="rose-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="南丁格尔玫瑰图"><g>${rings}${paths}</g><circle cx="${cx}" cy="${cy}" r="${r0 - 3}" fill="#fff" stroke="#E3EAF6" stroke-width="1"/></svg></div>`;
+}

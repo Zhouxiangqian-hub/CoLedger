@@ -2,7 +2,7 @@ import { API } from '../api.js';
 import { App } from '../store.js';
 import {
   esc, money, wan, wanNum, icon, ringHTML, legendHTML, sliceBarsHTML, emptyState, openModal, hydrateIcons,
-} from '../ui.js?v=20261223';
+} from '../ui.js?v=20261226';
 
 const SLICE_META = [
   { key: 'member', title: '按成员', sub: '钱名义上归谁' },
