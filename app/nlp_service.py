@@ -2,6 +2,7 @@ import re
 from collections import defaultdict
 from datetime import date, timedelta
 
+from .categories import catalog
 from .constants import EXPENSE_CATS, INCOME_CATS
 from .finance import member_map, report_amount
 from .models import Account
@@ -81,7 +82,13 @@ def _extract_date(text: str, today: date) -> date:
     return today
 
 
-def parse_transaction_text(text: str, today: date, members: list, accounts: list, current_user) -> dict:
+def parse_transaction_text(text: str, today: date, members: list, accounts: list, current_user, expense_cats=None, income_cats=None) -> dict:
+    expense_cats = expense_cats if expense_cats is not None else EXPENSE_CATS
+    income_cats = income_cats if income_cats is not None else INCOME_CATS
+    expense_names = {c["name"] for c in expense_cats}
+    income_names = {c["name"] for c in income_cats}
+    expense_subs = {c["name"]: set(c.get("subs") or []) for c in expense_cats}
+    income_subs = {c["name"]: set(c.get("subs") or []) for c in income_cats}
     text = (text or "").strip()
     amount = _extract_amount(text) or 0.0
     if "报销" in text:
@@ -96,33 +103,37 @@ def parse_transaction_text(text: str, today: date, members: list, accounts: list
         tx_type = "支出"
 
     if tx_type == "收入":
-        category1, category2 = "其他收入", "其他"
-        for c in INCOME_CATS:
+        category1 = "其他收入"
+        category2 = sorted(income_subs.get("其他收入") or ["其他"])[0]
+        for c in income_cats:
             if c["name"] in text:
-                category1, category2 = c["name"], c["subs"][0]
+                category1, category2 = c["name"], (c.get("subs") or [""])[0]
                 break
         for kw, (c1, c2) in [("工资", ("工资薪金", "工资")), ("奖金", ("工资薪金", "奖金")), ("分红", ("投资理财", "基金分红")),
                              ("利息", ("投资理财", "利息收入")), ("报销", ("报销退款", "报销")), ("退款", ("报销退款", "退款")),
                              ("压岁钱", ("礼金馈赠", "压岁金"))]:
-            if kw in text:
+            if kw in text and c1 in income_names and c2 in income_subs.get(c1, set()):
                 category1, category2 = c1, c2
                 break
-        if tx_type == "报销":
-            category1, category2 = "报销退款", "报销"
+        if tx_type == "报销" and "报销退款" in income_names:
+            category1 = "报销退款"
+            subs_r = sorted(income_subs.get("报销退款") or [""])
+            category2 = "报销" if "报销" in subs_r else (subs_r[0] if subs_r else "")
     else:
-        category1, category2 = "其他支出", "其他"
+        category1 = "其他支出"
+        category2 = sorted(expense_subs.get("其他支出") or ["其他"])[0]
         for kw, (c1, c2) in SUB_KEYWORDS.items():
-            if kw in text:
+            if kw in text and c1 in expense_names and c2 in expense_subs.get(c1, set()):
                 category1, category2 = c1, c2
                 break
         else:
             for c1, kws in CATEGORY_KEYWORDS:
-                if any(k in text for k in kws):
+                if c1 in expense_names and any(k in text for k in kws):
                     category1 = c1
-                    category2 = next((c["subs"][0] for c in EXPENSE_CATS if c["name"] == c1), "其他")
+                    category2 = sorted(expense_subs.get(c1) or ["其他"])[0]
                     break
         for kw, (c1, c2) in SUB_KEYWORDS.items():
-            if kw in text and c1 == category1:
+            if kw in text and c1 == category1 and c2 in expense_subs.get(c1, set()):
                 category2 = c2
                 break
 
@@ -160,6 +171,8 @@ def parse_transaction_text(text: str, today: date, members: list, accounts: list
 
 def query_ledger_text(text: str, ctx, today: date) -> dict:
     text = (text or "").strip()
+    expense_cats = catalog(ctx.db, ctx.family_id, "expense") or EXPENSE_CATS
+    income_cats = catalog(ctx.db, ctx.family_id, "income") or INCOME_CATS
     accounts = {a.id:a for a in ctx.db.query(Account).filter(Account.family_id==ctx.family_id)}
     rows = visible_transactions(ctx,accounts)
     start = date(today.year, today.month, 1)
@@ -177,19 +190,22 @@ def query_ledger_text(text: str, ctx, today: date) -> dict:
         start, end, label = date(today.year - 1, 1, 1), date(today.year - 1, 12, 31), f"{today.year - 1}年"
     scope = [t for t in rows if start <= t.date <= end]
 
+    all_cats = expense_cats + income_cats
+    all_names = {c["name"] for c in all_cats}
     category = None
-    for c in EXPENSE_CATS + INCOME_CATS:
+    for c in all_cats:
         if c["name"] in text:
             category = c["name"]
             break
     if not category:
-        for c in EXPENSE_CATS + INCOME_CATS:
+        for c in all_cats:
             short = c["name"][:2]
             if len(short) == 2 and short != "其他" and short in text:
                 category = c["name"]
                 break
+    valid_subs = {s for c in all_cats for s in (c.get("subs") or [])}
     for kw, (c1, c2) in SUB_KEYWORDS.items():
-        if kw in text and (not category or c1==category):
+        if kw in text and c1 in all_names and c2 in valid_subs and (not category or c1==category):
             category = c1
             scope = [t for t in scope if t.category2==c2]
             label += ' · '+c2
@@ -197,7 +213,7 @@ def query_ledger_text(text: str, ctx, today: date) -> dict:
     if category and not any(kw in text for kw in SUB_KEYWORDS):
         scope = [t for t in scope if t.category1 == category]
 
-    is_income = any(k in text for k in ["收入", "赚了", "挣了"]) or category in {c['name'] for c in INCOME_CATS}
+    is_income = any(k in text for k in ["收入", "赚了", "挣了"]) or category in {c['name'] for c in income_cats}
     if is_income:
         scope = [t for t in scope if t.type in ('收入','报销')]
         total = sum(report_amount(t,accounts) for t in scope)

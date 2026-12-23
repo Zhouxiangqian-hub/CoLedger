@@ -3,7 +3,7 @@ import { App } from '../store.js';
 import {
   esc, money, money0, wan, wanNum, pct, compact, dateShort, dateTime, icon, ringHTML, legendHTML,
   emptyState, toast, openModal, confirmDialog, hydrateIcons, setBtnLoading, pageHead,
-} from '../ui.js?v=20261226';
+} from '../ui.js?v=20261232';
 
 const GROUP_ORDER = ['cash', 'investment', 'property', 'other', 'liability'];
 const GROUP_LABEL = { cash: '现金及存款', investment: '投资账户', property: '房产', other: '其他资产', liability: '负债' };

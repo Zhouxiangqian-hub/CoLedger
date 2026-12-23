@@ -59,6 +59,8 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     membership = Membership(family_id=family.id, user_id=user.id, role="owner")
     db.add(membership)
     db.flush()
+    from ..categories import ensure_family_categories
+    ensure_family_categories(db, family.id)
     for c in BUILTIN_CLASSES:
         db.add(AssetClass(family_id=family.id, key=c["key"], name=c["name"], color=c["color"],
                           expected_return=c["expected_return"], target_weight=c["target_weight"],

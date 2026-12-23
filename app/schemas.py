@@ -190,7 +190,27 @@ class TransactionUpdate(BaseModel):
 
 class BudgetItem(BaseModel):
     category1: str = Field(min_length=1, max_length=40)
+    category2: str = Field(default="", max_length=40)
     amount: float = Field(ge=0)
+
+
+class CategoryIn(BaseModel):
+    kind: str = "expense"
+    name: str = Field(min_length=1, max_length=20)
+    icon: str = Field(default="", max_length=2)
+
+
+class CategoryUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=20)
+    icon: Optional[str] = Field(default=None, max_length=2)
+
+
+class SubCategoryIn(BaseModel):
+    name: str = Field(min_length=1, max_length=20)
+
+
+class SubCategoryUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=20)
 
 
 class BudgetsIn(BaseModel):

@@ -4,7 +4,8 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..audit import log_audit
-from ..constants import ACCOUNT_TYPE_MAP, EXPENSE_CATS, INCOME_CATS, SAMPLE_BILL, TRANSACTION_TYPES, CATEGORY_ICONS
+from ..categories import catalog, ensure_family_categories, resolve_category
+from ..constants import ACCOUNT_TYPE_MAP, SAMPLE_BILL, TRANSACTION_TYPES
 from ..deps import Ctx, get_ctx, require_perm
 from ..finance import account_hidden_from, account_visible_to, member_map, yuan_to_cents
 from ..ledger_service import ledger_view, transaction_to_dto, visible_transactions
@@ -75,13 +76,9 @@ def _validate_and_build(ctx, data: dict, existing: Transaction | None = None):
     if tx_type == "转账":
         category1, category2 = "转账", ""
     else:
-        catalog=INCOME_CATS if tx_type in ('收入','报销') else EXPENSE_CATS
-        selected=next((c for c in catalog if c['name']==category1),None)
-        if selected is None:
-            selected=next(c for c in catalog if c['name']==('其他收入' if tx_type in ('收入','报销') else '其他支出'))
-            category1=selected['name']
-        if category2 not in selected['subs']:
-            category2=selected['subs'][0]
+        ensure_family_categories(ctx.db, ctx.family_id)
+        kind = "income" if tx_type in ("收入", "报销") else "expense"
+        category1, category2 = resolve_category(ctx.db, ctx.family_id, kind, category1, category2)
     shared = data.get("shared", existing.shared if existing else True)
     if ctx.role == "kid":
         shared = False
@@ -189,7 +186,12 @@ def parse_text(body: TextIn, ctx: Ctx = Depends(require_perm("write_ledger"))):
     members = member_map(ctx.db, ctx.family_id)
     accounts = [a for a in ctx.db.query(Account).filter(Account.family_id == ctx.family_id).order_by(Account.sort, Account.id).all()
                 if account_visible_to(a, ctx) and ACCOUNT_TYPE_MAP.get(a.type, {}).get("group") == "cash"]
-    draft = parse_transaction_text(body.text, date.today(), members, accounts, ctx.user)
+    ensure_family_categories(ctx.db, ctx.family_id)
+    draft = parse_transaction_text(
+        body.text, date.today(), members, accounts, ctx.user,
+        expense_cats=catalog(ctx.db, ctx.family_id, "expense"),
+        income_cats=catalog(ctx.db, ctx.family_id, "income"),
+    )
     return {"draft": draft}
 
 
@@ -217,25 +219,38 @@ def get_budgets(ctx: Ctx = Depends(require_perm('manage_budgets'))):
     setting = ctx.db.query(BudgetSetting).filter(BudgetSetting.family_id == ctx.family_id).first()
     return {
         "total_cents": setting.total_cents if setting else 0,
-        "items": [{"category1": b.category1, "amount_cents": b.amount_cents} for b in rows],
+        "items": [{"category1": b.category1, "category2": b.category2 or "", "amount_cents": b.amount_cents} for b in rows],
     }
 
 
 @router.put("/budgets")
 def put_budgets(body: BudgetsIn, ctx: Ctx = Depends(require_perm("manage_budgets"))):
-    names = []
-    seen = set()
+    ensure_family_categories(ctx.db, ctx.family_id)
+    tree = {c["name"]: set(c["subs"]) for c in catalog(ctx.db, ctx.family_id, "expense")}
+    entries = []
+    seen_pairs = set()
+    by_root: dict[str, set[str]] = {}
     for item in body.items:
         name = (item.category1 or "").strip()
+        sub = (item.category2 or "").strip()
         if not name:
-            raise HTTPException(status_code=400, detail="预算子项名称不能为空")
-        if len(name) > 40:
+            raise HTTPException(status_code=400, detail="预算子项大类不能为空")
+        if len(name) > 40 or len(sub) > 40:
             raise HTTPException(status_code=400, detail="预算子项名称最多 40 个字符")
-        if name in seen:
-            raise HTTPException(status_code=400, detail=f"预算子项重复：{name}")
-        seen.add(name)
-        names.append((item, name))
-    sub_cents = sum(yuan_to_cents(item.amount) for item in body.items if item.amount > 0)
+        if name not in tree:
+            raise HTTPException(status_code=400, detail=f"未知预算大类：{name}；请先在分类管理中创建该大类")
+        if sub and sub not in tree[name]:
+            raise HTTPException(status_code=400, detail=f"未知预算子类：{name} / {sub}")
+        pair = (name, sub)
+        if pair in seen_pairs:
+            raise HTTPException(status_code=400, detail=f"预算子项重复：{name}{' / ' + sub if sub else ''}")
+        seen_pairs.add(pair)
+        by_root.setdefault(name, set()).add(sub)
+        entries.append((item, name, sub))
+    for root, subs in by_root.items():
+        if "" in subs and len(subs) > 1:
+            raise HTTPException(status_code=400, detail=f"「{root}」不能同时设置整体预算和子类预算，请保留其中一种")
+    sub_cents = sum(yuan_to_cents(item.amount) for item, _, _ in entries if item.amount > 0)
     if body.total is None:
         total_cents = sub_cents  # 未单独设置总预算：由子项汇总
     else:
@@ -243,15 +258,17 @@ def put_budgets(body: BudgetsIn, ctx: Ctx = Depends(require_perm("manage_budgets
         if sub_cents > total_cents:
             raise HTTPException(status_code=400, detail="子项分摊合计不能超过总预算")
     ctx.db.query(Budget).filter(Budget.family_id == ctx.family_id).delete()
-    for item, name in names:
+    saved = 0
+    for item, name, sub in entries:
         if item.amount > 0:
-            ctx.db.add(Budget(family_id=ctx.family_id, category1=name, amount_cents=yuan_to_cents(item.amount)))
+            ctx.db.add(Budget(family_id=ctx.family_id, category1=name, category2=sub, amount_cents=yuan_to_cents(item.amount)))
+            saved += 1
     setting = ctx.db.query(BudgetSetting).filter(BudgetSetting.family_id == ctx.family_id).first()
     if setting is None:
         if total_cents > 0:
             ctx.db.add(BudgetSetting(family_id=ctx.family_id, total_cents=total_cents))
     else:
         setting.total_cents = total_cents
-    log_audit(ctx, "budget.update", f"更新月度预算：总预算 ¥{total_cents / 100:,.0f}，{len(seen)} 个子项", "budget", "")
+    log_audit(ctx, "budget.update", f"更新月度预算：总预算 ¥{total_cents / 100:,.0f}，{saved} 个子项", "budget", "")
     ctx.db.commit()
     return {"ok": True, "total_cents": total_cents, "allocated_cents": sub_cents}

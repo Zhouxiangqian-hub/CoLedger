@@ -3,8 +3,8 @@ import { App } from '../store.js';
 import {
   esc, money, wan, wanNum, pct, compact, dateShort, dateFull, icon, ringHTML, emptyState, toast, openModal,
   confirmDialog, hydrateIcons, setBtnLoading, goalStatusBadge, pctPlain,
-} from '../ui.js?v=20261226';
-import { roseChart } from '../charts.js?v=20261226';
+} from '../ui.js?v=20261232';
+import { roseChart } from '../charts.js?v=20261232';
 
 let selectedVariant = null;
 let selectedPlanId = null;

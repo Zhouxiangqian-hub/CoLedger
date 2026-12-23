@@ -14,11 +14,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import ALLOWED_HOSTS, APP_ENV, APP_NAME, APP_VERSION, AUTO_SEED, DATABASE_URL, JWT_SECRET, STATIC_DIR
 from .database import Base, engine
-from .routers import assets, auth, dashboard, family, ledger, plan
+from .routers import assets, auth, categories, dashboard, family, ledger, plan
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION,
               docs_url=None if APP_ENV=='production' else '/api/docs', redoc_url=None,
               openapi_url=None if APP_ENV=='production' else '/api/openapi.json')
+app.include_router(categories.router)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=ALLOWED_HOSTS)
 _auth_attempts=defaultdict(deque)
 _auth_lock=Lock()
@@ -40,6 +41,19 @@ def _ensure_schema():
             for gid, sort in rows:
                 idx = (max(1, int(sort or 1)) - 1) % len(GOAL_COLORS)
                 conn.execute(text("UPDATE goals SET color = :c WHERE id = :id"), {"c": GOAL_COLORS[idx], "id": gid})
+    if "budgets" in tables:
+        cols = {c["name"] for c in insp.get_columns("budgets")}
+        if "category2" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE budgets ADD COLUMN category2 VARCHAR(40) NOT NULL DEFAULT ''"))
+        if engine.dialect.name == "mysql":
+            with engine.begin() as conn:
+                exists = conn.execute(text(
+                    "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() "
+                    "AND table_name = 'budgets' AND index_name = 'uq_budget_cat'"
+                )).scalar()
+                if exists:
+                    conn.execute(text("ALTER TABLE budgets DROP INDEX uq_budget_cat"))
 
 
 @app.on_event("startup")
@@ -56,6 +70,8 @@ def _startup():
         bootstrap_owner_if_empty()
     from .seed import ensure_demo_family
     ensure_demo_family()
+    from .categories import ensure_all_families_categories
+    ensure_all_families_categories()
 
 
 @app.middleware('http')

@@ -261,7 +261,8 @@ export function ringHTML(rows, centerLabel, centerValue, opts = {}) {
     const start = acc; acc += pct;
     const color = r.color || '#4C7DFF';
     const tip = `${r.name || ''} ${pct.toFixed(1)}%`;
-    return `<circle class="ring-seg" data-ring-name="${esc(r.name || '')}" cx="70" cy="70" r="54" pathLength="100" fill="none" stroke="${color}" stroke-width="20" stroke-dasharray="${Math.max(0.01, pct - 0.8).toFixed(2)} 100" stroke-dashoffset="${(-start).toFixed(2)}"><title>${esc(tip)}</title></circle>`;
+    const act = opts.active && opts.active === r.name ? ' is-active' : '';
+    return `<circle class="ring-seg${act}" data-ring-name="${esc(r.name || '')}" cx="70" cy="70" r="54" pathLength="100" fill="none" stroke="${color}" stroke-width="20" stroke-dasharray="${Math.max(0.01, pct - 0.8).toFixed(2)} 100" stroke-dashoffset="${(-start).toFixed(2)}"><title>${esc(tip)}</title></circle>`;
   }).join('');
   return `<div class="ring ${size}"><svg viewBox="0 0 140 140" aria-hidden="true"><circle class="ring-track" cx="70" cy="70" r="54" fill="none" stroke="#EAF0FB" stroke-width="20"/>${segs}</svg><div class="ring-c"><b class="money">${centerValue}</b><small>${esc(centerLabel)}</small></div></div>`;
 }

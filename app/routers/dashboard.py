@@ -3,9 +3,10 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..config import APP_NAME, APP_VERSION, FX_LABELS, FX_RATES
+from ..categories import catalog, ensure_family_categories
 from ..constants import (
     ACCOUNT_TYPES, ASSET_GROUP_LABELS, CLASS_LIBRARY, CURRENCY_COLORS, CURRENCY_LABELS, MEMBER_COLORS,
-    EXPENSE_CATS, GOAL_COLORS, HOLDING_TYPES, INCOME_CATS, ROLE_DESCRIPTIONS, ROLE_LABELS,
+    GOAL_COLORS, HOLDING_TYPES, ROLE_DESCRIPTIONS, ROLE_LABELS,
     SAMPLE_BILL, TRANSACTION_TYPES, permissions_for,
 )
 from ..dashboard_service import dashboard_view
@@ -31,12 +32,14 @@ def dashboard(ctx: Ctx = Depends(get_ctx)):
 
 @router.get("/meta")
 def meta(ctx: Ctx = Depends(get_ctx)):
+    if ensure_family_categories(ctx.db, ctx.family_id):
+        ctx.db.commit()
     return {
         "app": {"name": APP_NAME, "version": APP_VERSION},
         "today": date.today().isoformat(),
         "current_month": date.today().strftime("%Y-%m"),
-        "expense_cats": EXPENSE_CATS,
-        "income_cats": INCOME_CATS,
+        "expense_cats": catalog(ctx.db, ctx.family_id, "expense"),
+        "income_cats": catalog(ctx.db, ctx.family_id, "income"),
         "transaction_types": TRANSACTION_TYPES,
         "account_types": ACCOUNT_TYPES,
         "asset_group_labels": ASSET_GROUP_LABELS,

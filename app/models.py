@@ -80,12 +80,37 @@ class Transaction(Base):
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+class Category(Base):
+    __tablename__ = "categories"
+    __table_args__ = (UniqueConstraint("family_id", "kind", "name", name="uq_category_name"),)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    family_id = Column(Integer, ForeignKey("families.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String(16), nullable=False, default="expense")  # expense/income
+    name = Column(String(40), nullable=False)
+    icon = Column(String(8), default="")
+    builtin = Column(Boolean, default=False)
+    sort = Column(Integer, default=0)
+    created_at = Column(DateTime, default=utcnow)
+
+
+class SubCategory(Base):
+    __tablename__ = "sub_categories"
+    __table_args__ = (UniqueConstraint("category_id", "name", name="uq_sub_category_name"),)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    family_id = Column(Integer, ForeignKey("families.id", ondelete="CASCADE"), nullable=False, index=True)
+    category_id = Column(Integer, ForeignKey("categories.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(40), nullable=False)
+    builtin = Column(Boolean, default=False)
+    sort = Column(Integer, default=0)
+    created_at = Column(DateTime, default=utcnow)
+
+
 class Budget(Base):
     __tablename__ = "budgets"
-    __table_args__ = (UniqueConstraint("family_id", "category1", name="uq_budget_cat"),)
     id = Column(Integer, primary_key=True, autoincrement=True)
     family_id = Column(Integer, ForeignKey("families.id", ondelete="CASCADE"), nullable=False, index=True)
     category1 = Column(String(40), nullable=False)
+    category2 = Column(String(40), nullable=False, default="")  # 空串：按整个大类预算；否则为子类预算
     amount_cents = Column(BigInteger, default=0)
 
 

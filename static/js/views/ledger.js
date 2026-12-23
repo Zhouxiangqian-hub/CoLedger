@@ -4,8 +4,8 @@ import {
   esc, money, wan, wanNum, pct, compact, dateFull, dateShort, dateDay, monthLabel, shiftMonth, todayISO,
   icon, ringHTML, legendHTML, emptyState, toast, openModal, closeModal, confirmDialog, hydrateIcons,
   setBtnLoading, catListFor, catIcon, debounce, conicGradient,
-} from '../ui.js?v=20261226';
-import { lineChart } from '../charts.js?v=20261226';
+} from '../ui.js?v=20261232';
+import { lineChart, calendarHeatHTML } from '../charts.js?v=20261232';
 
 const S = {
   month: App.state.currentMonth || '',
@@ -22,6 +22,9 @@ const S = {
   billItems: [],
   billSaved: null,
   isKid: false,
+  shareDim: 'user',
+  shareCat: '',
+  calGran: 'day',
   initializedFor: '',
   quick: null, limit: 12,
 };
@@ -40,7 +43,7 @@ async function afterEntry(date) {
 }
 
 export async function quickEntry() {
-  if (!App.can('write_ledger') || App.state.privacy || S.quick) return;
+  if (!App.can('write_ledger') || S.quick) return;
   if (App.state.view === 'ledger' && $c('#txAmount')) {
     S.mode = 'manual'; renderMode();
     $c('#txAmount').focus({preventScroll:true});
@@ -50,7 +53,7 @@ export async function quickEntry() {
   const page = App.navigation;
   try {
     const [accounts, family] = await Promise.all([API.get('/api/accounts'),API.get('/api/family')]);
-    if (page !== App.navigation || S.quick || App.state.privacy || App.state.view === 'ledger') return;
+    if (page !== App.navigation || S.quick || App.state.view === 'ledger') return;
     S.isKid = App.state.role === 'kid';
     S.accounts = accounts.items.filter(a=>a.group==='cash');
     S.members = family.members.filter(m=>m.role !== 'advisor');
@@ -111,7 +114,7 @@ function entryShell() {
               <input class="amount-input" id="txAmount" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="金额" />
             </div>
             <div class="quick-amount-row" id="quickAmounts"><button type="button" class="chip" data-amt="20">20</button><button type="button" class="chip" data-amt="32">32</button><button type="button" class="chip" data-amt="50">50</button><button type="button" class="chip" data-amt="100">100</button><button type="button" class="chip" data-amt="200">200</button></div>
-            <div class="field" id="catField"><label>分类 · 先选大类，再选子类</label><div class="cat-grid" id="catRoots"></div><div class="cat-grid subs" id="catSubs"></div></div>
+            <div class="field" id="catField"><div class="cat-head"><label>分类 · 先选大类，再选子类</label><button type="button" class="link-btn sm" id="catManageBtn">管理分类</button></div><div class="cat-grid" id="catRoots"></div><div class="cat-grid subs" id="catSubs"></div></div>
             <div class="quick-row">
               <span class="lbl">常用</span>
               <div class="chips" id="ldQuick">
@@ -146,8 +149,10 @@ function entryShell() {
       <div class="tabs" id="ledgerPane"><button data-pane="entries" class="on">流水明细</button><button data-pane="stats">消费分析</button></div>
       <article class="card" id="ldListCard" style="padding-bottom:10px"></article>
       <div class="ld-bottom" hidden>
+        <article class="card" id="ldCalCard"></article>
         <article class="card" id="ldTrendCard"></article>
         <article class="card" id="ldShareCard"></article>
+        <article class="card" id="ldBudgetCard"></article>
       </div>
     </div>
   </div>`;
@@ -241,6 +246,8 @@ async function refresh() {
   renderList();
   renderTrendCard();
   renderShareCard();
+  renderBudgetCard();
+  renderCalCard();
   App.setSync(`数据已同步 · ${monthLabel(S.month)} · ${data.count} 笔`);
   const input = $c('#ldKw');
   if (input && document.activeElement !== input) input.value = S.filters.keyword || '';
@@ -302,7 +309,7 @@ function renderOverview() {
     </div>` : ''}
     <button class="budget-strip" id="budgetStrip" ${App.can('manage_budgets')?'':'hidden'}>
       <div class="b-main">
-        <div class="b-top"><span>${stripTitle}</span><span>${stripAmount}</span></div>
+        <div class="b-top"><span>${stripTitle}</span><span class="money">${stripAmount}</span></div>
         <div class="track ${stripPct >= 100 ? 'red' : stripPct >= 85 ? 'gold' : ''}"><i style="width:${Math.min(100, stripPct)}%"></i></div>
       </div>
       <span class="b-note">管理预算 ${icon('chevronRight')}</span>
@@ -362,7 +369,7 @@ function renderList() {
     const exp = list.filter(t => t.type === '支出').reduce((s, t) => s + t.cny_cents, 0);
     const inc = list.filter(t => t.type === '收入' || t.type === '报销').reduce((s, t) => s + t.cny_cents, 0);
     return `<div class="day-group">
-      <div class="day-head"><b>${dateDay(date)}</b><span>${exp ? `支出 ${money(exp, { decimals: 2 })}` : ''}${exp && inc ? ' · ' : ''}${inc ? `收入 ${money(inc, { decimals: 2 })}` : ''}</span></div>
+      <div class="day-head"><b>${dateDay(date)}</b><span>${exp ? `支出 <span class="money">${money(exp, { decimals: 2 })}</span>` : ''}${exp && inc ? ' · ' : ''}${inc ? `收入 <span class="money">${money(inc, { decimals: 2 })}</span>` : ''}</span></div>
       ${list.map(t => {
         const cl = txClass(t.type);
         const sub = t.type === '转账' ? `→ ${esc(t.to_account_name || '')}` : (t.category2 && t.category2 !== t.category1 ? esc(t.category2) : '');
@@ -378,7 +385,7 @@ function renderList() {
     </div>`;
   }).join('');
   const spent = d.items.reduce((sum,t)=>sum+(t.type==='支出'?t.cny_cents:0),0);
-  box.innerHTML = `<div class="card-head"><div class="card-title">${monthLabel(S.month)} · ${d.count} 笔</div><span class="card-note">${d.count===d.summary.tx_count?'全月':'筛选结果'}支出 ${money(spent)}</span></div>${html}
+  box.innerHTML = `<div class="card-head"><div class="card-title">${monthLabel(S.month)} · ${d.count} 笔</div><span class="card-note">${d.count===d.summary.tx_count?'全月':'筛选结果'}支出 <span class="money">${money(spent)}</span></span></div>${html}
     ${end<d.count?`<button class="btn block" id="moreRows">更早的流水 · 还有 ${d.count-end} 笔</button>`:''}`;
   $c('#moreRows',box)?.addEventListener('click',()=>{ S.limit=end+12; renderList(); });
   $$c('.tx-row', box).forEach(row => {
@@ -416,22 +423,306 @@ function renderTrendCard() {
 
 function renderShareCard() {
   const box = $c('#ldShareCard'); if (!box) return;
-  const sh = S.data.share;
-  box.innerHTML = `
-    <div class="card-head">
-      <div><div class="card-title">用户占比</div><div class="card-sub">${monthLabel(S.month)} · 按成员统计支出</div></div>
-      <span class="badge grey">按人</span>
-    </div>
-    ${sh.total_cents ? `<div class="ring-wrap">
-      ${ringHTML(sh.rows, '本月支出', compact(sh.total_cents).replace('万', '万'), { size: 'sm' })}
+  const dim = S.shareDim === 'cat' ? 'cat' : 'user';
+  const tabs = `<div class="seg-tabs" id="shareTabs"><button type="button" data-dim="user" class="${dim === 'user' ? 'on' : ''}">按用户</button><button type="button" data-dim="cat" class="${dim === 'cat' ? 'on' : ''}">按分类</button></div>`;
+  let inner = '';
+  if (dim === 'user') {
+    const sh = S.data.share;
+    inner = sh.total_cents ? `<div class="ring-wrap">
+      ${ringHTML(sh.rows, '本月支出', compact(sh.total_cents), { size: 'sm' })}
       <div class="legend-list">${legendHTML(sh.rows, v => money(v, { decimals: 0 }))}</div>
-    </div>` : emptyState('本月还没有支出', '记一笔后，这里会显示每位成员的支出占比。', 'pivot')}
-    <div class="share-split">
+    </div>` : emptyState('本月还没有支出', '记一笔后，这里会显示每位成员的支出占比。', 'pivot');
+    inner += `<div class="share-split">
       <div class="kpi-label">共同 vs 个人</div>
       <div class="splitbar"><i style="width:${sh.shared_pct}%;background:#4C7DFF"></i><i style="width:${sh.personal_pct}%;background:#FFB547"></i></div>
-      <div class="labels"><span>共同 <b>${sh.shared_pct.toFixed(0)}% · ${money(sh.shared_cents, { decimals: 0 })}</b></span><span>个人 <b>${sh.personal_pct.toFixed(0)}% · ${money(sh.personal_cents, { decimals: 0 })}</b></span></div>
+      <div class="labels"><span>共同 <b>${sh.shared_pct.toFixed(0)}% · <span class="money">${money(sh.shared_cents, { decimals: 0 })}</span></b></span><span>个人 <b>${sh.personal_pct.toFixed(0)}% · <span class="money">${money(sh.personal_cents, { decimals: 0 })}</span></b></span></div>
     </div>`;
-  // ring center value may be large; use wan for > 1万? compact returns 万/k
+  } else {
+    const cs = S.data.category_share || { total_cents: 0, rows: [] };
+    const rows = cs.rows || [];
+    let selected = rows.find(r => r.name === S.shareCat) || null;
+    if (!selected) S.shareCat = '';
+    if (!rows.length) {
+      inner = emptyState('本月还没有分类支出', '记一笔支出后，这里会按大类显示占比，点击大类可查看二级分类。', 'pivot');
+    } else {
+      const catLegend = rows.map(r => `<button type="button" class="legend-row cat-leg ${selected && selected.name === r.name ? 'is-active' : ''}" data-ring-name="${esc(r.name)}"><i style="background:${r.color || '#22C7B8'}"></i><span class="n">${esc(r.name)}</span><span class="v money">${money(r.value_cents, { decimals: 0 })}</span><span class="p">${Number(r.pct || 0).toFixed(1)}%</span></button>`).join('');
+      const main = `<div class="ring-wrap cat-share">
+        ${ringHTML(rows, selected ? selected.name : '本月支出', compact(selected ? selected.value_cents : cs.total_cents), { size: 'sm', active: selected ? selected.name : '' })}
+        <div class="legend-list cat-legend">${catLegend}</div>
+      </div>`;
+      let drill;
+      if (selected) {
+        const subs = selected.subs || [];
+        drill = `<div class="drill-panel" data-drill="${esc(selected.name)}">
+          <div class="drill-head">
+            <div><b>${esc(selected.name)} · 二级分类</b><small>占本月支出 ${Number(selected.pct || 0).toFixed(1)}% · 合计 ${money(selected.value_cents, { decimals: 0 })}</small></div>
+            <button type="button" class="btn sm ghost" data-drill-back>${icon('arrowLeft')} 返回大类</button>
+          </div>
+          ${subs.length ? `<div class="ring-wrap drill-ring">
+            ${ringHTML(subs, '二级分类', compact(selected.value_cents), { size: 'sm' })}
+            <div class="legend-list">${legendHTML(subs, v => money(v, { decimals: 0 }))}</div>
+          </div>` : `<div class="card-note" style="padding:6px 2px">该大类下暂无二级分类明细。</div>`}
+        </div>`;
+      } else {
+        drill = `<div class="drill-hint">点击主饼图色块或右侧大类，自动展开该大类的二级分类饼图。</div>`;
+      }
+      inner = main + drill;
+    }
+  }
+  box.innerHTML = `
+    <div class="card-head">
+      <div><div class="card-title">消费占比</div><div class="card-sub">${monthLabel(S.month)} · ${dim === 'user' ? '按成员统计支出' : '按分类统计支出 · 可下钻二级分类'}</div></div>
+      ${tabs}
+    </div>
+    ${inner}`;
+  $c('#shareTabs', box)?.addEventListener('click', e => {
+    const b = e.target.closest('[data-dim]'); if (!b) return;
+    S.shareDim = b.dataset.dim;
+    S.shareCat = '';
+    renderShareCard();
+  });
+  if (dim === 'cat' && (S.data.category_share?.rows || []).length) {
+    $c('.cat-share', box)?.addEventListener('click', e => {
+      const hit = e.target.closest('[data-ring-name]'); if (!hit) return;
+      const name = hit.dataset.ringName || '';
+      if (!name) return;
+      S.shareCat = S.shareCat === name ? '' : name;
+      renderShareCard();
+    });
+    $c('[data-drill-back]', box)?.addEventListener('click', () => { S.shareCat = ''; renderShareCard(); });
+  }
+}
+
+function renderBudgetCard() {
+  const box = $c('#ldBudgetCard'); if (!box) return;
+  const budgets = S.data.budgets || [];
+  const canManage = App.can('manage_budgets');
+  const head = `<div class="card-head">
+    <div><div class="card-title">月度预算进度</div><div class="card-sub">${monthLabel(S.month)} · 各预算子项消费进度</div></div>
+    ${canManage ? `<button type="button" class="btn sm ghost" id="ldBudgetEdit">${icon('wallet')} 调整预算</button>` : ''}
+  </div>`;
+  if (!budgets.length) {
+    box.innerHTML = `${head}${emptyState('还没有设置月度预算', canManage ? '预算子项与记账分类一致（大类 / 子类），保存后会实时显示每个子项的消费进度。' : '由家庭管理员设置预算后，这里会显示各子项进度。', 'wallet', canManage ? '<button type="button" class="btn sm primary" id="ldBudgetNew">去设置预算</button>' : '')}`;
+    $c('#ldBudgetNew', box)?.addEventListener('click', openBudgetModal);
+    return;
+  }
+  const total = budgets.reduce((acc, b) => acc + b.amount_cents, 0);
+  const spent = budgets.reduce((acc, b) => acc + b.spent_cents, 0);
+  const overallPct = total ? spent / total * 100 : 0;
+  const rows = budgets.map(b => {
+    const pct = Math.max(0, Number(b.pct) || 0);
+    const over = b.spent_cents > b.amount_cents;
+    const cls = over || pct >= 100 ? 'over' : pct >= 85 ? 'warn' : pct >= 60 ? 'mid' : '';
+    const remain = b.amount_cents - b.spent_cents;
+    return `<div class="bp-row ${cls}">
+      <div class="bp-top">
+        <span class="bp-name">${esc(b.label || b.category1)}</span>
+        <span class="bp-nums money">${money(b.spent_cents, { decimals: 0 })}<small> / ${money(b.amount_cents, { decimals: 0 })}</small></span>
+        <b class="bp-pct">${pct.toFixed(0)}%</b>
+      </div>
+      <div class="bp-track"><i style="width:${Math.min(100, pct).toFixed(1)}%"></i>${pct > 100 ? `<u style="width:${Math.min(100, pct - 100).toFixed(1)}%"></u>` : ''}</div>
+      <div class="bp-sub">${over ? `超支 <span class="money">${money(-remain, { decimals: 0 })}</span>` : `已用 <span class="money">${money(b.spent_cents, { decimals: 0 })}</span> · 剩余 <span class="money">${money(remain, { decimals: 0 })}</span>`}</div>
+    </div>`;
+  }).join('');
+  box.innerHTML = `${head}
+    <div class="bp-sum">
+      <div><span>预算合计</span><b class="money">${money(total, { decimals: 0 })}</b></div>
+      <div><span>已消费</span><b class="money">${money(spent, { decimals: 0 })}</b></div>
+      <div><span>剩余</span><b class="money ${total - spent < 0 ? 'down' : ''}">${money(total - spent, { decimals: 0 })}</b></div>
+      <div><span>整体进度</span><b>${overallPct.toFixed(0)}%</b></div>
+    </div>
+    <div class="bp-list">${rows}</div>`;
+  $c('#ldBudgetEdit', box)?.addEventListener('click', openBudgetModal);
+}
+
+function layoutCalCard() {
+  const box = $c('#ldCalCard'); if (!box || !box.offsetParent) return;
+  if (window.innerWidth <= 820) { box.style.height = ''; return; }
+  const leftCard = $c('.ld-left .card'); if (!leftCard) return;
+  const h = Math.round(leftCard.getBoundingClientRect().bottom - box.getBoundingClientRect().top);
+  box.style.height = h > 320 ? `${h}px` : '';
+}
+
+function renderCalCard() {
+  const box = $c('#ldCalCard'); if (!box) return;
+  const cals = S.data.calendars || {};
+  const gran = ['day', 'week', 'month', 'year'].includes(S.calGran) ? S.calGran : 'day';
+  S.calGran = gran;
+  const cal = cals[gran] || (gran === 'day' ? S.data.calendar : null) || {};
+  const year = S.month.slice(0, 4), mm = Number(S.month.slice(5, 7));
+  const subMap = {
+    day: `${monthLabel(S.month)} · 每日收支热力，悬停查看当天收支`,
+    week: `${year}年${mm}月 · 按自然周汇总收支`,
+    month: `${year}年 · 每月收支汇总`,
+    year: `${year}年及以前 · 每年收支汇总`,
+  };
+  const tabs = `<div class="seg-tabs cal-tabs" id="calTabs">${[['day', '按日'], ['week', '按周'], ['month', '按月'], ['year', '按年']].map(([k, l]) => `<button type="button" data-calgran="${k}" class="${gran === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  box.innerHTML = `<div class="card-head cal-card-head">
+    <div><div class="card-title">收支日历</div><div class="card-sub">${subMap[gran]}</div></div>
+    ${tabs}
+  </div>
+  <div class="cal-summary cal-card-sum"><span>收入 <b class="money up">+${compact(cal.total_income_cents || 0)}</b></span><span>支出 <b class="money down">-${compact(cal.total_expense_cents || 0)}</b></span><span>结余 <b class="money">${money(cal.net_cents || 0, { decimals: 0 })}</b></span></div>
+  ${calendarHeatHTML(cal) || emptyState('当前区间暂无日历数据', '记一笔后这里会显示收支热力。', 'calendar')}`;
+  $c('#calTabs', box)?.addEventListener('click', e => {
+    const b = e.target.closest('[data-calgran]'); if (!b) return;
+    S.calGran = b.dataset.calgran;
+    renderCalCard();
+  });
+  layoutCalCard();
+}
+
+/* ---------------- category manager ---------------- */
+
+async function openCategoryManager({ onChange } = {}) {
+  let tree = { expense_cats: [], income_cats: [] };
+  let kind = 'expense';
+  const overlay = document.createElement('div');
+  overlay.className = 'catmgr-backdrop';
+  overlay.innerHTML = `<div class="catmgr" role="dialog" aria-modal="true" aria-label="管理分类">
+    <div class="catmgr-head">
+      <div><h3>管理分类</h3><p>大类与子类在「记账」和「月度预算」中共享；改名会同步历史流水与预算。</p></div>
+      <button type="button" class="icon-btn" data-cm-close aria-label="关闭">${icon('close')}</button>
+    </div>
+    <div class="catmgr-body">
+      <div class="seg-tabs" id="cmTabs"><button type="button" data-kind="expense" class="on">支出分类</button><button type="button" data-kind="income">收入分类</button></div>
+      <div class="cm-list" id="cmList"></div>
+      <div class="cm-add-row">
+        <input class="input cm-icon-in" id="cmNewIcon" maxlength="2" placeholder="图标" aria-label="大类图标（1 个字）" />
+        <input class="input" id="cmNewName" maxlength="20" placeholder="新增大类名称，如：宠物" aria-label="新增大类名称" />
+        <button type="button" class="btn primary sm" id="cmAddCat">${icon('plus')} 新增大类</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(overlay);
+  const list = overlay.querySelector('#cmList');
+  const current = () => (kind === 'income' ? tree.income_cats : tree.expense_cats) || [];
+  const apply = res => {
+    if (res && res.expense_cats) tree = { expense_cats: res.expense_cats, income_cats: res.income_cats || tree.income_cats };
+  };
+  const notify = async () => { try { await onChange?.(); } catch (e) { console.error(e); } };
+
+  function render() {
+    overlay.querySelectorAll('#cmTabs button').forEach(b => b.classList.toggle('on', b.dataset.kind === kind));
+    const cats = current();
+    list.innerHTML = cats.length ? cats.map(c => `
+      <div class="cm-cat" data-cid="${c.id}">
+        <div class="cm-cat-head">
+          <input class="input cm-ico" maxlength="2" value="${esc(c.icon || '')}" data-cat-icon="${c.id}" aria-label="${esc(c.name)} 图标" />
+          <input class="input cm-cat-name" maxlength="20" value="${esc(c.name)}" data-cat-name="${c.id}" aria-label="大类名称" />
+          <span class="badge ${c.builtin ? 'grey' : 'blue'}">${c.builtin ? '内置' : '自定义'}</span>
+          <button type="button" class="icon-btn sm" data-cat-del="${c.id}" data-cat-label="${esc(c.name)}" aria-label="删除大类 ${esc(c.name)}" title="删除大类">${icon('trash')}</button>
+        </div>
+        <div class="cm-subs">
+          ${(c.sub_items || []).map(sb => `<span class="cm-sub">
+            <input class="input" maxlength="20" value="${esc(sb.name)}" data-sub-name="${sb.id}" aria-label="子类名称" />
+            <button type="button" class="icon-btn xs" data-sub-del="${sb.id}" data-sub-label="${esc(sb.name)}" aria-label="删除子类 ${esc(sb.name)}" title="删除子类">${icon('close')}</button>
+          </span>`).join('')}
+          <span class="cm-sub-add">
+            <input class="input" maxlength="20" placeholder="添加子类…" data-sub-new="${c.id}" aria-label="为 ${esc(c.name)} 添加子类" />
+            <button type="button" class="icon-btn xs" data-sub-add="${c.id}" aria-label="添加子类" title="添加子类">${icon('plus')}</button>
+          </span>
+        </div>
+        <div class="cm-cat-foot">大类「${esc(c.name)}」下 ${(c.sub_items || []).length} 个子类</div>
+      </div>`).join('') : `<div class="budget-empty">还没有${kind === 'income' ? '收入' : '支出'}大类，在下方新增一个。</div>`;
+  }
+
+  async function refresh() {
+    try {
+      const res = await API.get('/api/categories');
+      apply(res);
+      render();
+    } catch (err) { toast(err.message || '分类加载失败', 'error'); close(); }
+  }
+
+  function close() {
+    window.removeEventListener('keydown', onKey, true);
+    overlay.remove();
+  }
+  function onKey(e) {
+    if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); }
+  }
+  window.addEventListener('keydown', onKey, true);
+  overlay.querySelector('[data-cm-close]').addEventListener('click', close);
+  overlay.addEventListener('mousedown', e => { if (e.target === overlay) close(); });
+
+  overlay.querySelector('#cmTabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-kind]'); if (!b) return;
+    kind = b.dataset.kind;
+    render();
+  });
+
+  const addCat = async () => {
+    const nameIn = overlay.querySelector('#cmNewName'), iconIn = overlay.querySelector('#cmNewIcon');
+    const name = nameIn.value.trim();
+    if (!name) { toast('请输入大类名称', 'error'); nameIn.focus(); return; }
+    try {
+      const res = await API.post('/api/categories', { kind, name, icon: iconIn.value.trim() });
+      apply(res); nameIn.value = ''; iconIn.value = '';
+      render(); await notify(); toast(`已新增${kind === 'income' ? '收入' : '支出'}大类「${name}」`);
+    } catch (err) { toast(err.message || '新增失败', 'error'); nameIn.focus(); }
+  };
+  overlay.querySelector('#cmAddCat').addEventListener('click', addCat);
+  overlay.querySelector('#cmNewName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addCat(); } });
+
+  list.addEventListener('change', async e => {
+    const t = e.target;
+    try {
+      if (t.matches('[data-cat-name]')) {
+        const name = t.value.trim();
+        const cat = current().find(c => String(c.id) === String(t.dataset.catName));
+        if (!name) { toast('大类名称不能为空', 'error'); render(); return; }
+        if (cat && name === cat.name) return;
+        const res = await API.patch(`/api/categories/${t.dataset.catName}`, { name });
+        apply(res); render(); await notify(); toast(`大类已改名为「${name}」，历史流水与预算已同步`);
+      } else if (t.matches('[data-cat-icon]')) {
+        const res = await API.patch(`/api/categories/${t.dataset.catIcon}`, { icon: t.value.trim() });
+        apply(res); render(); await notify();
+      } else if (t.matches('[data-sub-name]')) {
+        const name = t.value.trim();
+        if (!name) { toast('子类名称不能为空', 'error'); render(); return; }
+        const res = await API.patch(`/api/sub-categories/${t.dataset.subName}`, { name });
+        apply(res); render(); await notify(); toast(`子类已改名为「${name}」`);
+      }
+    } catch (err) { toast(err.message || '保存失败', 'error'); await refresh(); }
+  });
+
+  list.addEventListener('click', async e => {
+    const delCat = e.target.closest('[data-cat-del]');
+    const delSub = e.target.closest('[data-sub-del]');
+    const addSub = e.target.closest('[data-sub-add]');
+    try {
+      if (delCat) {
+        const label = delCat.dataset.catLabel;
+        const ok = await confirmDialog({ title: `删除大类「${label}」？`, message: `该大类及其所有子类会一并删除。若已有流水或预算使用「${esc(label)}」，需要先调整后再删除。`, confirmText: '确认删除', danger: true });
+        if (!ok) return;
+        const res = await API.del(`/api/categories/${delCat.dataset.catDel}`);
+        apply(res); render(); await notify(); toast(`已删除大类「${label}」`);
+      } else if (delSub) {
+        const label = delSub.dataset.subLabel;
+        const ok = await confirmDialog({ title: `删除子类「${label}」？`, message: `若已有流水或预算使用「${esc(label)}」，需要先调整后再删除；每个大类至少保留一个子类。`, confirmText: '确认删除', danger: true });
+        if (!ok) return;
+        const res = await API.del(`/api/sub-categories/${delSub.dataset.subDel}`);
+        apply(res); render(); await notify(); toast(`已删除子类「${label}」`);
+      } else if (addSub) {
+        const cid = addSub.dataset.subAdd;
+        const input = list.querySelector(`[data-sub-new="${cid}"]`);
+        const name = (input?.value || '').trim();
+        if (!name) { toast('请输入子类名称', 'error'); input?.focus(); return; }
+        const res = await API.post(`/api/categories/${cid}/subs`, { name });
+        apply(res); render(); await notify(); toast(`已添加子类「${name}」`);
+        const again = list.querySelector(`[data-sub-new="${cid}"]`); again?.focus();
+      }
+    } catch (err) { toast(err.message || '操作失败', 'error'); await refresh(); }
+  });
+
+  list.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const inp = e.target.closest?.('[data-sub-new]'); if (!inp) return;
+    e.preventDefault();
+    list.querySelector(`[data-sub-add="${inp.dataset.subNew}"]`)?.click();
+  });
+
+  await refresh();
 }
 
 /* ---------------- manual form ---------------- */
@@ -490,9 +781,21 @@ function bindManual() {
   $$c('#quickAmounts .chip').forEach(b => b.addEventListener('click', () => {
     amountInput.value = b.dataset.amt; S.form.amount = b.dataset.amt; amountInput.focus();
   }));
+  $c('#catManageBtn')?.addEventListener('click', () => openCategoryManager({
+    onChange: async () => {
+      await App.loadMeta();
+      renderCats();
+      renderOverview();
+      if (S.mode === 'chat') renderChat();
+      if (S.mode === 'bill') renderBill();
+    },
+  }));
   $c('#ldQuick')?.addEventListener('click', e => {
     const b = e.target.closest('[data-quick]'); if (!b) return;
-    const [amt, c1, c2, note] = b.dataset.quick.split(',');
+    let [amt, c1, c2, note] = b.dataset.quick.split(',');
+    const qcats = catListFor(App.state.meta, '支出');
+    const qcat = qcats.find(c => c.name === c1) || qcats[0];
+    if (qcat) { c1 = qcat.name; if (!(qcat.subs || []).includes(c2)) c2 = qcat.subs?.[0] || ''; }
     S.form.type = '支出'; S.form.category1 = c1; S.form.category2 = c2; S.form.note = note; S.form.amount = amt;
     fillFormFromState();
     const amtEl = $c('#txAmount'); if (amtEl) amtEl.value = amt;
@@ -535,10 +838,14 @@ function draftHtml() {
   const d = S.chatDraft; if (!d) return '';
   const isTransfer = d.type === '转账';
   const cats = catListFor(App.state.meta, d.type);
-  const c1 = isTransfer ? '转账' : d.category1;
-  const c2 = isTransfer ? '' : d.category2;
-  const current = cats.find(c => c.name === c1);
-  const subs = current ? current.subs : [];
+  let c1 = isTransfer ? '转账' : d.category1;
+  let c2 = isTransfer ? '' : d.category2;
+  let current = cats.find(c => c.name === c1);
+  if (!isTransfer && cats.length) {
+    if (!current) { current = cats[0]; c1 = current.name; d.category1 = c1; }
+    if (!(current.subs || []).includes(c2)) { c2 = current.subs?.[0] || ''; d.category2 = c2; }
+  }
+  const subs = current ? (current.subs || []) : [];
   const memberOpts = (S.isKid ? S.members.filter(m => m.id === App.state.user.id) : S.members)
     .map(m => `<option value="${m.id}" ${Number(d.member_id) === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
   const typeOpts = (App.state.meta.transaction_types || []).map(t => `<option value="${esc(t.key)}" ${t.key === d.type ? 'selected' : ''}>${esc(t.label)}</option>`).join('');
@@ -792,7 +1099,7 @@ function openTxModal(t) {
     subtitle: `${esc(t.member_name)} · ${esc(t.account_name)} · ${esc(t.date)}`,
     body: `<form class="form" id="editTxForm">
       <div class="two"><div class="field"><label>类型</label><select class="select" name="type">${types}</select></div><div class="field"><label>金额</label><input class="input" name="amount" inputmode="decimal" value="${(t.amount_cents / 100).toFixed(2)}" /></div></div>
-      <div class="two" id="editCatRow" ${isTransfer ? 'hidden' : ''}><div class="field"><label>一级分类</label><input class="input" name="category1" value="${esc(t.category1)}" list="editCatList" /><datalist id="editCatList">${[...(App.state.meta.expense_cats || []), ...(App.state.meta.income_cats || [])].map(c => `<option value="${esc(c.name)}"></option>`).join('')}</datalist></div><div class="field"><label>二级分类</label><input class="input" name="category2" value="${esc(t.category2)}" /></div></div>
+      <div class="two" id="editCatRow" ${isTransfer ? 'hidden' : ''}><div class="field"><label>一级分类（大类）</label><select class="select" name="category1"></select></div><div class="field"><label>二级分类（子类）</label><select class="select" name="category2"></select></div></div>
       <div class="two"><div class="field"><label>账户</label><select class="select" name="account_id">${accOpts}</select></div><div class="field" id="editToField" ${isTransfer ? '' : 'hidden'}><label>转入账户</label><select class="select" name="to_account_id">${toOpts}</select></div></div>
       <div class="two"><div class="field"><label>成员</label><select class="select" name="member_id" ${S.isKid ? 'disabled' : ''}>${memberOpts}</select></div><div class="field"><label>日期</label><input class="input" type="date" name="date" value="${esc(t.date)}" max="${App.state.today}" /></div></div>
       <div class="two"><div class="field"><label>归属</label><select class="select" name="shared" ${S.isKid ? 'disabled' : ''}><option value="1" ${t.shared ? 'selected' : ''}>家庭共同</option><option value="0" ${!t.shared ? 'selected' : ''}>个人承担</option></select></div><div class="field"><label>周期账</label><select class="select" name="recurring"><option value="0" ${!t.recurring ? 'selected' : ''}>否</option><option value="1" ${t.recurring ? 'selected' : ''}>是，每月重复</option></select></div></div>
@@ -801,6 +1108,22 @@ function openTxModal(t) {
     footer: `<button class="btn danger" data-del>${icon('trash')} 删除</button><span class="grow"></span><button class="btn" data-close>取消</button><button class="btn primary" data-save>保存修改</button>`,
     onMount(root, api) {
       const form = $c('#editTxForm', root);
+      let editCats = catListFor(App.state.meta, form.type.value);
+      const syncEditSubs = (prefer) => {
+        const cat = editCats.find(c => c.name === form.category1.value) || editCats[0];
+        const subs = cat ? (cat.subs || []) : [];
+        form.category2.innerHTML = subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+        if (prefer && subs.includes(prefer)) form.category2.value = prefer;
+      };
+      const fillEditCats = (prefer1, prefer2) => {
+        editCats = catListFor(App.state.meta, form.type.value);
+        form.category1.innerHTML = editCats.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
+        if (editCats.some(c => c.name === prefer1)) form.category1.value = prefer1;
+        else if (editCats.length) form.category1.value = editCats[0].name;
+        syncEditSubs(prefer2);
+      };
+      if (!isTransfer) fillEditCats(t.category1, t.category2);
+      form.category1.addEventListener('change', () => syncEditSubs());
       form.account_id.onchange=()=>{
         form.to_account_id.innerHTML=accountOptions(+form.to_account_id.value,+form.account_id.value);
       };
@@ -808,6 +1131,7 @@ function openTxModal(t) {
         const isT = form.type.value === '转账';
         $c('#editCatRow', root).hidden = isT;
         $c('#editToField', root).hidden = !isT;
+        if (!isT) fillEditCats(form.category1.value, form.category2.value);
       });
       $c('[data-save]', root).addEventListener('click', async () => {
         const amount = Number(form.amount.value);
@@ -840,23 +1164,22 @@ function openTxModal(t) {
 async function openBudgetModal() {
   let data;
   try { data = await API.get('/api/budgets'); } catch (err) { toast(err.message, 'error'); return; }
-  const cats = App.state.meta.expense_cats || [];
-  const catOrder = cats.map(c => c.name);
-  const loaded = new Map();
-  (data.items || []).forEach(b => { if (b.amount_cents > 0) loaded.set(b.category1, b.amount_cents / 100); });
-  const draft = [
-    ...catOrder.filter(name => loaded.has(name)).map(name => ({ category1: name, amount: String(loaded.get(name)) })),
-    ...[...loaded.keys()].filter(name => !catOrder.includes(name)).map(name => ({ category1: name, amount: String(loaded.get(name)) })),
-  ];
+  let cats = App.state.meta.expense_cats || [];
   const storedTotal = (data.total_cents || 0) / 100;
-  const initialTotal = storedTotal > 0 ? storedTotal : draft.reduce((s, d) => s + (Number(d.amount) || 0), 0);
+  const loaded = (data.items || []).filter(b => b.amount_cents > 0).map(b => ({
+    category1: b.category1, category2: b.category2 || '', amount: String(b.amount_cents / 100),
+  }));
   const fmtMoney = v => Number(v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const plainNum = v => String(Math.round((Number(v) || 0) * 100) / 100);
   const amtRe = /^\d+(\.\d{1,2})?$/;
+  const hasCat = name => cats.some(c => c.name === name);
+  const subListOf = name => (cats.find(c => c.name === name)?.subs) || [];
+  let draft = loaded.filter(d => hasCat(d.category1) && (!d.category2 || subListOf(d.category1).includes(d.category2)));
+  const initialTotal = storedTotal > 0 ? storedTotal : draft.reduce((acc, d) => acc + (Number(d.amount) || 0), 0);
 
   openModal({
     title: '月度预算',
-    subtitle: '设置总预算，再按消费分类分配子项额度；子项合计不能超过总预算，子项名称可直接修改或自定义。',
+    subtitle: '与记账分类一致：先选大类，再选子类（或整个大类）分摊预算；预算子项就是记账分类。',
     wide: true,
     body: `
       <div class="budget-total-row">
@@ -869,50 +1192,35 @@ async function openBudgetModal() {
         </div>
         <div class="budget-meter" id="budgetMeter" aria-live="polite"></div>
       </div>
-      <div class="budget-items-head"><b>子项分摊</b><span class="card-note" id="budgetSubCount"></span></div>
+      <div class="budget-items-head"><b>预算子项</b><span class="card-note" id="budgetSubCount"></span></div>
       <div id="budgetItems" class="budget-items"></div>
-      <div class="budget-add" id="budgetAddRow">
-        <select class="select" id="budgetAddCat" aria-label="选择子项分类"></select>
-        <input class="input" id="budgetCustomName" maxlength="40" placeholder="自定义名称，如：宠物 / 房贷" aria-label="自定义子项名称" hidden />
-        <input class="input" id="budgetAddAmt" inputmode="decimal" placeholder="金额（元）" aria-label="子项金额" />
-        <button type="button" class="btn sm" id="budgetAddBtn">${icon('plus')} 添加子项</button>
+      <div class="budget-tools">
+        <button type="button" class="btn sm" id="budgetAddRow">${icon('plus')} 添加预算子项</button>
+        <button type="button" class="btn sm ghost" id="budgetManageCats">${icon('settings')} 管理分类（大类 / 子类）</button>
       </div>
-      <div class="form-hint">子项名称可直接点击修改；在下方选择「自定义子项…」可添加列表之外的子项。总预算留空时将按子项合计汇总。</div>`,
+      <div class="form-hint">子项的大类、子类与记账侧完全一致；点击「管理分类」新增或改名后，记账时也能立即选到。同一大类下不能同时设置「整个大类」和子类预算。</div>`,
     footer: `<span class="foot-note">预算与流水实时联动；达到 85% 会在首页提醒。</span><button class="btn" data-close>取消</button><button class="btn primary" data-save>保存预算</button>`,
     onMount(root, api) {
       const itemsBox = root.querySelector('#budgetItems');
       const totalInput = root.querySelector('#budgetTotal');
       const meter = root.querySelector('#budgetMeter');
       const subCount = root.querySelector('#budgetSubCount');
-      const addRow = root.querySelector('#budgetAddRow');
-      const addSel = root.querySelector('#budgetAddCat');
-      const customName = root.querySelector('#budgetCustomName');
-      const addAmt = root.querySelector('#budgetAddAmt');
-      const addBtn = root.querySelector('#budgetAddBtn');
+      const addBtn = root.querySelector('#budgetAddRow');
+      const manageBtn = root.querySelector('#budgetManageCats');
       const sumBtn = root.querySelector('#sumBudgetBtn');
 
-      const amountOf = d => { const t = String(d.amount).trim(); return amtRe.test(t) ? Number(t) : 0; };
-      const sumItems = () => draft.reduce((s, d) => s + amountOf(d), 0);
-      const toggleCustom = () => {
-        const isCustom = addSel.value === '__custom__';
-        customName.hidden = !isCustom;
-        addRow.classList.toggle('custom', isCustom);
-      };
-      const syncAddSelect = () => {
-        const prev = addSel.value;
-        const used = new Set(draft.map(d => String(d.category1 || '').trim()));
-        const avail = catOrder.filter(n => !used.has(n));
-        addSel.innerHTML = `<option value="">添加子项…</option>`
-          + avail.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')
-          + `<option value="__custom__">自定义子项…</option>`;
-        addSel.value = prev && (prev === '__custom__' || avail.includes(prev)) ? prev : '';
-        toggleCustom();
+      const amountOf = d => { const t = String(d.amount ?? '').trim(); return amtRe.test(t) ? Number(t) : 0; };
+      const sumItems = () => draft.reduce((acc, d) => acc + amountOf(d), 0);
+      const catOptions = sel => `<option value="">选择大类</option>` + cats.map(c => `<option value="${esc(c.name)}" ${c.name === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+      const subOptions = (c1, sel) => {
+        const subs = subListOf(c1);
+        return `<option value="" ${!sel ? 'selected' : ''}>整个大类（不细分）</option>` + subs.map(s => `<option value="${esc(s)}" ${s === sel ? 'selected' : ''}>${esc(s)}</option>`).join('');
       };
       const updateMeter = () => {
         const sub = sumItems();
         const raw = totalInput.value.trim();
         const total = raw === '' ? sub : (amtRe.test(raw) ? Number(raw) : NaN);
-        subCount.textContent = draft.length ? `${draft.length} 个子项 · 合计 ¥${fmtMoney(sub)}` : '暂无子项';
+        subCount.textContent = draft.length ? `${draft.length} 个预算子项 · 合计 ¥${fmtMoney(sub)}` : '暂无预算子项';
         if (!Number.isFinite(total)) {
           meter.className = 'budget-meter bad';
           meter.textContent = '总预算格式不正确，请输入非负数（最多两位小数）';
@@ -927,39 +1235,19 @@ async function openBudgetModal() {
         }
       };
       const renderItems = () => {
-        itemsBox.innerHTML = draft.length ? draft.map((d, i) => `
-          <div class="budget-item" data-idx="${i}">
-            <input class="input bi-name" data-name="${i}" value="${esc(d.category1)}" maxlength="40" placeholder="子项名称" aria-label="子项 ${i + 1} 名称" />
-            <div class="bi-input"><span>¥</span><input class="input" inputmode="decimal" data-amt="${i}" value="${esc(d.amount)}" placeholder="0.00" aria-label="${esc(d.category1)}子项预算" /></div>
-            <button type="button" class="icon-btn sm" data-del="${i}" aria-label="删除子项 ${esc(d.category1)}">${icon('trash')}</button>
-          </div>`).join('') : '<div class="budget-empty">还没有子项，在下方选择分类或自定义子项并填写金额后点击「添加子项」。</div>';
-        syncAddSelect();
+        itemsBox.innerHTML = draft.length ? draft.map((d, i) => {
+          const c2 = d.category2 && subListOf(d.category1).includes(d.category2) ? d.category2 : '';
+          if (d.category2 && !c2) d.category2 = '';
+          return `<div class="budget-item bi-pair" data-idx="${i}">
+            <div class="bi-cats">
+              <select class="select" data-c1="${i}" aria-label="预算子项 ${i + 1} 大类">${catOptions(d.category1)}</select>
+              <select class="select" data-c2="${i}" aria-label="预算子项 ${i + 1} 子类">${subOptions(d.category1, c2)}</select>
+            </div>
+            <div class="bi-input"><span>¥</span><input class="input" inputmode="decimal" data-amt="${i}" value="${esc(d.amount)}" placeholder="0.00" aria-label="预算子项 ${i + 1} 金额" /></div>
+            <button type="button" class="icon-btn sm" data-del="${i}" aria-label="删除预算子项 ${i + 1}">${icon('trash')}</button>
+          </div>`;
+        }).join('') : '<div class="budget-empty">还没有预算子项，点击下方「添加预算子项」，选择大类与子类并填写金额。</div>';
         updateMeter();
-      };
-      const addItem = () => {
-        const sel = addSel.value;
-        let name = '';
-        if (sel === '__custom__') {
-          name = customName.value.trim();
-          if (!name) { toast('请输入自定义子项名称', 'error'); customName.focus(); return; }
-        } else if (sel) {
-          name = sel;
-        } else {
-          toast('请选择要添加的子项分类或自定义子项', 'error'); addSel.focus(); return;
-        }
-        if (name.length > 40) { toast('子项名称最多 40 个字符', 'error'); (sel === '__custom__' ? customName : addSel).focus(); return; }
-        if (draft.some(d => String(d.category1 || '').trim() === name)) {
-          toast(`已存在名为「${name}」的子项`, 'error'); (sel === '__custom__' ? customName : addSel).focus(); return;
-        }
-        const raw = addAmt.value.trim();
-        if (raw && !amtRe.test(raw)) { toast('子项金额应为非负数，最多两位小数', 'error'); addAmt.focus(); return; }
-        if (!raw || Number(raw) <= 0) { toast('请输入大于 0 的子项金额', 'error'); addAmt.focus(); return; }
-        draft.push({ category1: name, amount: raw });
-        addAmt.value = '';
-        if (sel === '__custom__') customName.value = '';
-        addSel.value = '';
-        renderItems();
-        addSel.focus();
       };
 
       totalInput.addEventListener('input', updateMeter);
@@ -968,45 +1256,71 @@ async function openBudgetModal() {
         updateMeter();
         toast('已按子项合计汇总总预算', 'info', 1800);
       });
-      addSel.addEventListener('change', () => {
-        toggleCustom();
-        if (addSel.value === '__custom__') customName.focus();
+      addBtn.addEventListener('click', () => {
+        if (!cats.length) { toast('还没有支出分类，请先管理分类', 'error'); return; }
+        draft.push({ category1: cats[0].name, category2: '', amount: '' });
+        renderItems();
+        itemsBox.querySelector(`[data-idx="${draft.length - 1}"] [data-amt]`)?.focus();
       });
-      customName.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } });
+      manageBtn.addEventListener('click', () => openCategoryManager({
+        onChange: async () => {
+          await App.loadMeta();
+          cats = App.state.meta.expense_cats || [];
+          draft = draft.filter(d => hasCat(d.category1));
+          draft.forEach(d => { if (d.category2 && !subListOf(d.category1).includes(d.category2)) d.category2 = ''; });
+          renderItems();
+        },
+      }));
       itemsBox.addEventListener('input', e => {
-        if (e.target.matches('[data-name]')) {
-          const i = Number(e.target.dataset.name);
-          draft[i].category1 = e.target.value;
-          syncAddSelect();
-          updateMeter();
-          return;
-        }
-        const inp = e.target.closest('[data-amt]');
-        if (!inp) return;
+        const inp = e.target.closest('[data-amt]'); if (!inp) return;
         draft[Number(inp.dataset.amt)].amount = inp.value;
         updateMeter();
       });
+      itemsBox.addEventListener('change', e => {
+        const c1 = e.target.closest('[data-c1]');
+        const c2 = e.target.closest('[data-c2]');
+        if (c1) {
+          const d = draft[Number(c1.dataset.c1)];
+          d.category1 = c1.value; d.category2 = '';
+          renderItems();
+        } else if (c2) {
+          draft[Number(c2.dataset.c2)].category2 = c2.value;
+        }
+      });
       itemsBox.addEventListener('click', e => {
-        const btn = e.target.closest('[data-del]');
-        if (!btn) return;
+        const btn = e.target.closest('[data-del]'); if (!btn) return;
         draft.splice(Number(btn.dataset.del), 1);
         renderItems();
       });
-      addBtn.addEventListener('click', addItem);
-      addAmt.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } });
 
       root.querySelector('[data-save]').addEventListener('click', async () => {
         const rawTotal = totalInput.value.trim();
         if (rawTotal && !amtRe.test(rawTotal)) { totalInput.focus(); toast('总预算应为非负数，最多两位小数', 'error'); return; }
-        const badIdx = draft.findIndex(d => String(d.amount).trim() !== '' && !amtRe.test(String(d.amount).trim()));
-        if (badIdx >= 0) { itemsBox.querySelector(`[data-amt="${badIdx}"]`)?.focus(); toast('子项金额应为非负数，最多两位小数', 'error'); return; }
-        const active = draft.map((d, i) => ({ d, i, amount: amountOf(d), rawAmt: String(d.amount).trim() }))
-          .filter(x => x.rawAmt !== '' && x.amount > 0);
-        const badName = active.find(x => { const n = String(x.d.category1 || '').trim(); return !n || n.length > 40; });
-        if (badName) { itemsBox.querySelector(`[data-name="${badName.i}"]`)?.focus(); toast('子项名称不能为空，且最多 40 个字符', 'error'); return; }
-        const names = active.map(x => String(x.d.category1).trim());
-        if (new Set(names).size !== names.length) { toast('存在重名子项，请修改名称后再保存', 'error'); return; }
-        const items = active.map((x, idx) => ({ category1: names[idx], amount: x.amount }));
+        for (let i = 0; i < draft.length; i++) {
+          const rawAmt = String(draft[i].amount ?? '').trim();
+          if (rawAmt !== '' && !amtRe.test(rawAmt)) { itemsBox.querySelector(`[data-idx="${i}"] [data-amt]`)?.focus(); toast('子项金额应为非负数，最多两位小数', 'error'); return; }
+        }
+        const active = draft.map((d, i) => ({ d, i, raw: String(d.amount ?? '').trim(), amount: amountOf(d) })).filter(x => x.raw !== '' && x.amount > 0);
+        for (const x of active) {
+          if (!hasCat(x.d.category1)) { toast('存在已失效的分类，请重新选择大类', 'error'); renderItems(); return; }
+          if (x.d.category2 && !subListOf(x.d.category1).includes(x.d.category2)) { toast(`「${x.d.category1}」下不存在该子类，请重新选择`, 'error'); return; }
+        }
+        const seen = new Set();
+        for (const x of active) {
+          const pair = `${x.d.category1}\u0001${x.d.category2 || ''}`;
+          if (seen.has(pair)) { toast(`预算子项重复：${x.d.category1}${x.d.category2 ? ' / ' + x.d.category2 : ''}`, 'error'); return; }
+          seen.add(pair);
+        }
+        const rootSubs = new Map();
+        for (const x of active) {
+          const k = x.d.category1;
+          if (!rootSubs.has(k)) rootSubs.set(k, new Set());
+          rootSubs.get(k).add(x.d.category2 || '');
+        }
+        for (const [rootName, subsSet] of rootSubs) {
+          if (subsSet.has('') && subsSet.size > 1) { toast(`「${rootName}」不能同时设置整个大类预算和子类预算，请保留其中一种`, 'error'); return; }
+        }
+        const items = active.map(x => ({ category1: x.d.category1, category2: x.d.category2 || '', amount: x.amount }));
         const sub = items.reduce((acc, x) => acc + x.amount, 0);
         const total = rawTotal === '' ? sub : Number(rawTotal);
         if (sub > total + 1e-9) { totalInput.focus(); toast('子项分摊合计不能超过总预算', 'error'); return; }
@@ -1068,7 +1382,16 @@ export async function renderLedger(container, intent={}) {
     $c('#ldListCard').hidden=b.dataset.pane==='stats';
     $c('.ld-bottom').hidden=b.dataset.pane!=='stats';
     $c('#ldOverview').classList.toggle('analysis',b.dataset.pane==='stats');
+    if (b.dataset.pane === 'stats') requestAnimationFrame(layoutCalCard);
   };
+  const leftCardEl = container.querySelector('.ld-left .card');
+  if (leftCardEl) {
+    const calRo = new ResizeObserver(() => {
+      if (!leftCardEl.isConnected) { calRo.disconnect(); return; }
+      layoutCalCard();
+    });
+    calRo.observe(leftCardEl);
+  }
   // 同步表单默认值（不覆盖已有输入）
   const accSel = $c('#txAccount'); if (accSel && S.form.accountId) accSel.value = String(S.form.accountId);
   const memSel = $c('#txMember'); if (memSel && S.form.memberId) memSel.value = String(S.form.memberId);
@@ -1078,8 +1401,11 @@ export async function renderLedger(container, intent={}) {
   renderList();
   renderTrendCard();
   renderShareCard();
+  renderBudgetCard();
+  renderCalCard();
   renderChat();
   renderBill();
+  if (intent.pane === 'stats') pane.querySelector('[data-pane="stats"]')?.click();
   const selected = ledger.items.find(t=>t.id===intent.entry);
   if (selected) openTxModal(selected);
   if (intent.budget && App.can('manage_budgets')) await openBudgetModal();
@@ -1090,7 +1416,7 @@ function resetIfNeeded() {
   const key = `${App.state.family?.id || ''}:${App.state.user?.id || ''}`;
   if (S.initializedFor !== key) {
     S.initializedFor = key;
-    S.month=App.state.currentMonth;S.gran='day';S.mode='manual';
+    S.month=App.state.currentMonth;S.gran='day';S.mode='manual';S.shareDim='user';S.shareCat='';S.calGran='day';
     resetForm();
     S.filters = { memberId: '', category1: '', shared: '', keyword: '' };
     S.chat = [];

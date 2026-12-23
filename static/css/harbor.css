@@ -117,10 +117,6 @@ body::before,.login-brand::after,.side-nav button.active::before { display:none 
 .table tbody tr:hover td { background:#f8faff }
 .toast { background:#1c315e }
 .toast.error { background:#943931 }
-#privacyCover { margin:10vh auto;text-align:center }
-#privacyCover svg { margin:auto;width:48px;color:var(--muted) }
-#privacyCover h2 { font-size:20px;margin:20px 0 }
-body.privacy #pageSub,body.privacy #toastRoot,body.privacy .mobile-nav { display:none }
 
 /* Overview */
 .overview { display:grid;grid-template-columns:minmax(0,1.68fr) minmax(370px,1fr);gap:18px }

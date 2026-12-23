@@ -1,12 +1,12 @@
 import { API } from './api.js';
 import { App } from './store.js';
-import { toast, hydrateIcons, icon, esc, closeModal } from './ui.js?v=20261226';
-import { renderDashboard } from './views/dashboard.js?v=20261226';
-import { renderLedger, quickEntry } from './views/ledger.js?v=20261226';
-import { renderAssets } from './views/assets.js?v=20261226';
-import { renderPivot } from './views/pivot.js?v=20261226';
-import { renderPlan } from './views/plan.js?v=20261226';
-import { renderFamily } from './views/family.js?v=20261226';
+import { toast, hydrateIcons, icon, esc, closeModal } from './ui.js?v=20261232';
+import { renderDashboard } from './views/dashboard.js?v=20261232';
+import { renderLedger, quickEntry } from './views/ledger.js?v=20261232';
+import { renderAssets } from './views/assets.js?v=20261232';
+import { renderPivot } from './views/pivot.js?v=20261232';
+import { renderPlan } from './views/plan.js?v=20261232';
+import { renderFamily } from './views/family.js?v=20261232';
 
 App.views = { dashboard: renderDashboard, ledger: renderLedger, assets: renderAssets, pivot: renderPivot, plan: renderPlan, family: renderFamily };
 
@@ -189,28 +189,31 @@ function renderNav() {
   mobile.querySelectorAll('button').forEach(b => b.addEventListener('click', () => App.go(b.dataset.view)));
   hydrateIcons(mobile);
   const quick = $('#quickAddBtn');
-  if (quick) quick.hidden = !App.can('write_ledger') || App.state.privacy;
+  if (quick) quick.hidden = !App.can('write_ledger');
   $('#menuFamilyBtn').hidden = !visible.includes('family');
 }
 
 function updatePrivacyUI() {
   const on = !!App.state.privacy;
   document.body.classList.toggle('privacy', on);
-  $('#privacyCover').hidden = !on;
-  $('#mainContent').hidden = on;
-  $('#quickAddBtn').hidden = on || !App.can('write_ledger');
+  const cover = $('#privacyCover'); if (cover) cover.hidden = true;
+  const main = $('#mainContent'); if (main) main.hidden = false;
+  const quick = $('#quickAddBtn'); if (quick) quick.hidden = !App.can('write_ledger');
   const sw = $('#privacySwitch');
   if (sw) sw.setAttribute('aria-checked', on ? 'true' : 'false');
   const btn = $('#privacyBtn');
-  btn.innerHTML = icon(on ? 'eyeOff' : 'eye');
-  btn.setAttribute('aria-pressed', String(on));
-  btn.title = on ? '显示账本' : '隐藏财务信息';
+  if (btn) {
+    btn.innerHTML = icon(on ? 'eyeOff' : 'eye');
+    btn.setAttribute('aria-pressed', String(on));
+    btn.title = on ? '隐私模式：已隐藏金额数字，点击显示' : '隐私模式：只隐藏金额数字';
+  }
 }
 function togglePrivacy() {
   App.state.privacy = !App.state.privacy;
   localStorage.setItem('coledger_privacy', App.state.privacy ? '1' : '0');
   updatePrivacyUI();
   $('#toastRoot').replaceChildren();
+  toast(App.state.privacy ? '隐私模式已开启：仅隐藏金额数字，页面照常浏览' : '隐私模式已关闭：金额数字已显示', 'info', 2000);
 }
 
 function bindStatic() {
@@ -220,7 +223,7 @@ function bindStatic() {
   $('#sidebarMask')?.addEventListener('click', closeSidebar);
   $('#privacySwitch')?.addEventListener('click', togglePrivacy);
   $('#privacyBtn')?.addEventListener('click', togglePrivacy);
-  $('#reveal').addEventListener('click', togglePrivacy);
+  $('#reveal')?.addEventListener('click', togglePrivacy);
   $('#quickAddBtn').addEventListener('click', quickEntry);
   window.addEventListener('popstate', () => {
     if (App.state.user) { closeModalRoot(); App.go(location.hash.slice(1)); }

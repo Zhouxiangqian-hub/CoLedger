@@ -3,7 +3,8 @@ from collections import defaultdict
 from datetime import date
 
 from .constants import ROLE_LABELS
-from .finance import account_hidden_from, asset_overview, num, report_amount
+from .finance import account_hidden_from, asset_overview, build_holdings, num, report_amount
+from .ledger_service import build_calendar
 from .models import Account, Budget, Family, NetWorthSnapshot, Transaction
 from .plan_service import goals_for
 
@@ -45,29 +46,29 @@ def dashboard_view(ctx) -> dict:
 
     budgets = db.query(Budget).filter(Budget.family_id == fid).all()
     month_by_cat = defaultdict(int)
+    month_by_pair = defaultdict(int)
     for t in report_tx:
         if t.date >= month_start and t.date <= today and t.type == "支出":
-            month_by_cat[t.category1 or "其他支出"] += report_amount(t,accounts)
+            amt = report_amount(t, accounts)
+            month_by_cat[t.category1 or "其他支出"] += amt
+            month_by_pair[(t.category1 or "其他支出", t.category2 or "")] += amt
     budget_rows = []
     for b in budgets:
-        spent = month_by_cat.get(b.category1, 0)
+        c2 = b.category2 or ""
+        spent = month_by_pair.get((b.category1, c2), 0) if c2 else month_by_cat.get(b.category1, 0)
         budget_rows.append({
-            "category1": b.category1, "amount_cents": b.amount_cents, "spent_cents": spent,
+            "category1": b.category1, "category2": c2,
+            "label": f"{b.category1} / {c2}" if c2 else b.category1,
+            "amount_cents": b.amount_cents, "spent_cents": spent,
             "pct": round(spent / b.amount_cents * 100, 1) if b.amount_cents else 0.0,
         })
 
-    # 净资产趋势
+    # 净资产趋势：按日快照逐点展示（跳过启用家庭账本前的 0 值占位日）。
     snaps = db.query(NetWorthSnapshot).filter(NetWorthSnapshot.family_id == fid).order_by(NetWorthSnapshot.date).all()
     trend_points = []
-    # 页面展示季度粒度；保留原始日快照供期初对照，图表只取每季最后一次估值。
-    quarter_map = {}
-    for snap in snaps:
-        if snap.date > today:
-            continue
-        key=(snap.date.year,(snap.date.month-1)//3+1)
-        if key not in quarter_map or snap.date>quarter_map[key].date:
-            quarter_map[key]=snap
-    chart_snaps=sorted(quarter_map.values(),key=lambda x:x.date)
+    today_snaps = [s for s in snaps if s.date <= today]
+    first_nz = next((i for i, s in enumerate(today_snaps) if s.net_worth_cents), len(today_snaps))
+    chart_snaps = today_snaps[first_nz:] if first_nz < len(today_snaps) else today_snaps
     if chart_snaps:
         first_date = chart_snaps[0].date
         for s in chart_snaps:
@@ -116,7 +117,7 @@ def dashboard_view(ctx) -> dict:
         if b["pct"] >= 85:
             reminders.append({
                 "icon": "预", "kind": "budget",
-                "text": f"{b['category1']}预算已用 {b['pct']:.0f}%（¥{b['spent_cents'] / 100:,.0f} / ¥{b['amount_cents'] / 100:,.0f}），本月还剩 {days_left} 天",
+                "text": f"{b['label']}预算已用 {b['pct']:.0f}%（¥{b['spent_cents'] / 100:,.0f} / ¥{b['amount_cents'] / 100:,.0f}），本月还剩 {days_left} 天",
             })
     behind = [g for g in goals if g["status"] == "behind"]
     for g in behind[:2]:
@@ -143,8 +144,36 @@ def dashboard_view(ctx) -> dict:
                            "category": t.category1, "label": t.note or t.category2 or t.category1,
                            "amount_cents": report_amount(t,accounts), "member_id": t.member_id})
 
+    # 今日资产收益盈亏（仅可见持仓，按当前行情相对昨收计算）
+    holdings = build_holdings(ctx, include_zero=True) if ctx.can("view_reports") else []
+    market_total = sum(h["market_cents"] for h in holdings)
+    today_total = sum(h["today_pnl_cents"] for h in holdings)
+    base_total = market_total - today_total
+    today_pct = round(today_total / base_total * 100, 2) if base_total > 0 else 0.0
+    movers = sorted(
+        holdings,
+        key=lambda h: (-abs(h["today_pnl_cents"]), -h["market_cents"], h["name"]),
+    )
+    today_assets = {
+        "today_pnl_cents": int(today_total),
+        "today_pct": today_pct,
+        "market_cents": int(market_total),
+        "holding_count": len(holdings),
+        "up_count": sum(1 for h in holdings if h["today_pnl_cents"] > 0),
+        "down_count": sum(1 for h in holdings if h["today_pnl_cents"] < 0),
+        "flat_count": sum(1 for h in holdings if not h["today_pnl_cents"]),
+        "quote_time": ov["latest_quote_time"],
+        "movers": [{
+            "name": h["name"], "code": h["code"], "type_label": h["type_label"],
+            "asset_class_name": h["asset_class_name"], "asset_class_color": h["asset_class_color"],
+            "today_pnl_cents": int(h["today_pnl_cents"]),
+            "pct_change": h["pct_change"], "market_cents": int(h["market_cents"]),
+        } for h in movers],
+    }
+
     return {
         "today": today.isoformat(), "current_month": today.strftime("%Y-%m"),
+        "today_assets": today_assets,
         "family": {"id": family.id, "name": family.name, "base_currency": family.base_currency, "cpi_rate": cpi} if family else None,
         "net_worth_cents": ov["net_worth_cents"], "total_assets_cents": ov["total_assets_cents"],
         "total_liabilities_cents": ov["total_liabilities_cents"], "account_count": ov["account_count"],
@@ -152,6 +181,7 @@ def dashboard_view(ctx) -> dict:
         "year_start_cents": int(start_nw), "year_start_date": start_date.isoformat(),
         "real_growth_pct": real_growth_pct, "cpi_rate": cpi,
         "month_summary": {"income_cents": int(m_income), "expense_cents": int(m_expense), "net_cents": int(m_net), "savings_rate_pct": savings_rate},
+        "calendar": build_calendar(report_tx, today.strftime("%Y-%m"), accounts, today),
         "recent": recent, "budgets": sorted(budget_rows, key=lambda row: -row['pct']) if ctx.can('view_reports') else [],
         "ytd_savings_cents": int(salary_savings),
         "trend": trend_points, "waterfall": waterfall, "waterfall_insight": wf_insight,

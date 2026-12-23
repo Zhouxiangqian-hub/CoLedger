@@ -72,6 +72,8 @@ def seed(db):
     db.add(family)
     db.flush()
     fid = family.id
+    from .categories import ensure_family_categories
+    ensure_family_categories(db, fid)
 
     people = [
         ("林川", "linchuan@coledger.local", "owner", "#4C7DFF"),
@@ -177,7 +179,7 @@ def seed(db):
         ("学习成长", 1_000), ("其他支出", 2_000),
     ]
     for cat, amt in budget_defs:
-        db.add(Budget(family_id=fid, category1=cat, amount_cents=amt * 100))
+        db.add(Budget(family_id=fid, category1=cat, category2="", amount_cents=amt * 100))
     db.add(BudgetSetting(family_id=fid, total_cents=40_000 * 100))
 
     # ---------- 流水 ----------
@@ -373,6 +375,8 @@ def bootstrap_owner_if_empty():
         db.add(user);db.flush()
         membership=Membership(family_id=family.id,user_id=user.id,role='owner')
         db.add(membership);db.flush()
+        from .categories import ensure_family_categories
+        ensure_family_categories(db, family.id)
         for c in BUILTIN_CLASSES:
             db.add(AssetClass(family_id=family.id,key=c['key'],name=c['name'],color=c['color'],
                               expected_return=c['expected_return'],target_weight=c['target_weight'],
