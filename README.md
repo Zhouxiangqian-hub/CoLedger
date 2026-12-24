@@ -4,6 +4,7 @@
 
 一个可自托管的全栈产品：**FastAPI + MySQL + 原生模块化前端**。金额以「分」存储，权限在后端强制校验，数据经 SQLAlchemy 仓储层访问；可通过 `DATABASE_URL` 切换 SQLite 等存储源。家庭服务器、HTTPS 远程访问和备份说明见 [`DEPLOY_HOME.md`](DEPLOY_HOME.md)。
 
+在线试用： https://jumi.cc.cd/#dashboard
 ---
 
 ## 1. 本机开发与试用
